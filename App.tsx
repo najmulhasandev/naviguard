@@ -1,8 +1,9 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, type AppStateStatus, BackHandler } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ScreenCapture from 'expo-screen-capture';
 import Constants from 'expo-constants';
+import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useGuardStore } from './src/store/useGuardStore';
 import { isAutoLockSuspended } from './src/store/autoLock';
@@ -16,6 +17,14 @@ import ForceChangePasswordScreen from './src/screens/ForceChangePasswordScreen';
 import VaultHomeScreen from './src/screens/VaultHomeScreen';
 import HiddenGalleryScreen from './src/screens/HiddenGalleryScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
+import BootSplash from './src/components/BootSplash';
+
+// Keep the native splash (shield) up until the branded boot screen has
+// drawn its first frame, so there is no blank flash between them.
+SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+/** Minimum time the branded boot screen stays visible. */
+const BOOT_MIN_MS = 1400;
 
 export default function App() {
   const screen = useGuardStore((s) => s.screen);
@@ -24,6 +33,18 @@ export default function App() {
   const backToVaultHome = useGuardStore((s) => s.backToVaultHome);
   const cancelRecovery = useGuardStore((s) => s.cancelRecovery);
   const appState = useRef<AppStateStatus>(AppState.currentState);
+  const [bootMinElapsed, setBootMinElapsed] = useState(false);
+
+  useEffect(() => {
+    const t = setTimeout(() => setBootMinElapsed(true), BOOT_MIN_MS);
+    return () => clearTimeout(t);
+  }, []);
+
+  const onBootImageReady = useCallback(() => {
+    SplashScreen.hideAsync().catch(() => undefined);
+  }, []);
+
+  const booting = screen === 'loading' || !bootMinElapsed;
 
   // Block screenshots/screen recording and hide content in the recents
   // thumbnail (Android FLAG_SECURE). Development builds only allow capture
@@ -74,6 +95,15 @@ export default function App() {
     return () => subscription.remove();
   }, [screen, backToVaultHome, cancelRecovery]);
 
+  if (booting) {
+    return (
+      <>
+        <StatusBar style="light" />
+        <BootSplash onReady={onBootImageReady} />
+      </>
+    );
+  }
+
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
@@ -86,7 +116,6 @@ export default function App() {
         {screen === 'vaultHome' && <VaultHomeScreen />}
         {screen === 'hiddenGallery' && <HiddenGalleryScreen />}
         {screen === 'settings' && <SettingsScreen />}
-        {/* 'loading' renders nothing while init() resolves */}
       </SafeAreaView>
     </SafeAreaProvider>
   );
