@@ -3,8 +3,8 @@ import { scryptAsync } from '@noble/hashes/scrypt';
 import { randomBytes } from './randomBytes';
 import {
   DEFAULT_SCRYPT_PARAMS,
-  ScryptParams,
-  WrappedKeySlot
+  type ScryptParams,
+  type WrappedKeySlot
 } from './wrappedKeySlot';
 
 const VAULT_KEY_LENGTH_BYTES = 32; // AES-256
@@ -38,15 +38,6 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
     if (a[i] !== b[i]) return false;
   }
   return true;
-}
-
-/** Same reasoning as bytesEqual — avoids relying on Buffer's toString('hex') override. */
-function toHexSafe(bytes: Uint8Array): string {
-  let hex = '';
-  for (let i = 0; i < bytes.length; i++) {
-    hex += bytes[i].toString(16).padStart(2, '0');
-  }
-  return hex;
 }
 
 /**

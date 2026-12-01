@@ -1,0 +1,241 @@
+export type Lang = 'en' | 'bn';
+
+const en = {
+  tagline: 'Guard what matters.',
+  byNavicore: 'by NAVICORE',
+  language: 'Language',
+  langEnglish: 'English',
+  langBangla: 'বাংলা',
+
+  // Setup
+  setupTitle: 'Set up your vault password',
+  passwordPlaceholder: 'Password',
+  confirmPasswordPlaceholder: 'Confirm password',
+  setupNote:
+    'Your files are encrypted on this device only. NaviGuard has no account, no server and no internet access — nobody, including NAVICORE, can reset your password.',
+  createVault: 'Create Vault',
+  creatingVault: 'Creating vault…',
+  slowKdfNote:
+    'This can take a few seconds — deriving your encryption key takes real work on purpose, which is what makes it resistant to guessing.',
+
+  // Validation / errors
+  errPasswordsDontMatch: "Passwords don't match",
+  errPasswordTooShort: 'Use at least 8 characters',
+  errIncorrectPassword: 'Incorrect password',
+  errIncorrectRecovery: "That recovery key doesn't match this vault",
+  errRecoveryFormat: 'A recovery key has 24 letters/numbers, like 7KQ2-M9XA-…',
+  errSessionExpired: 'Session expired — please unlock again',
+  errSetupFailed: 'Setup failed',
+  errGeneric: 'Something went wrong',
+
+  // Unlock
+  unlockPrompt: 'Enter your password to continue',
+  unlock: 'Unlock',
+  unlocking: 'Unlocking…',
+  unlockWithBiometrics: 'Unlock with biometrics',
+  forgotPassword: 'Forgot password?',
+  biometricPromptUnlock: 'Unlock NaviGuard',
+  biometricPromptEnable: 'Enable biometric unlock for NaviGuard',
+
+  // Recovery key display
+  recoveryKeyTitle: 'Your recovery key',
+  recoveryKeyBody:
+    'This is the ONLY way back in if you forget your password. Write it down and keep it somewhere safe, away from this phone. It will not be shown again.',
+  recoveryKeyWarning: 'If you lose both your password and this key, your locked files cannot be recovered by anyone.',
+  recoveryKeyShare: 'Save to password manager…',
+  recoveryKeyConfirm: "I've saved my recovery key",
+  recoveryKeyConfirmCheck: 'I understand NAVICORE cannot recover my files',
+  recoveryKeyUpgradeNote:
+    'NaviGuard no longer uses a shared master password. This new recovery key replaces it for your vault.',
+
+  // Recovery entry
+  recoveryTitle: 'Recover access',
+  recoveryBody:
+    'Enter the recovery key you saved when you created your vault. You will set a new password right after.',
+  recoveryLegacyBody:
+    'This vault was created with an older version. Enter the master password you were given — you will then set a new password and receive your own recovery key.',
+  recoveryKeyPlaceholder: 'XXXX-XXXX-XXXX-XXXX-XXXX-XXXX',
+  legacyMasterPlaceholder: 'Old master password',
+  continue: 'Continue',
+  checking: 'Checking…',
+  back: 'Back',
+
+  // Force change
+  newPasswordTitle: 'Set a new password',
+  newPasswordBody: 'You used your recovery key. Set a new password only you know before continuing.',
+  newPasswordPlaceholder: 'New password',
+  confirmNewPasswordPlaceholder: 'Confirm new password',
+  savePassword: 'Save Password',
+  saving: 'Saving…',
+
+  // Vault home
+  appName: 'NaviGuard',
+  gallery: '🖼 Gallery',
+  settings: 'Settings',
+  selectFolderTitle: 'Select a folder to guard — USB drive or phone storage',
+  selectFolderNote: "Only the top-level files in the folder you pick are guarded — subfolders aren't included yet.",
+  chooseFolder: 'Choose Folder',
+  changeFolder: 'Change folder',
+  filesCount: (n: number) => `${n} files`,
+  selectedHint: (n: number) => `${n} selected — Lock/Unlock will act on just these`,
+  selectHint: 'Tap a file to select just that one, or leave nothing selected to act on all',
+  lockAll: '🔒 Lock All',
+  lockN: (n: number) => `🔒 Lock (${n})`,
+  unlockAll: '🔓 Unlock All',
+  unlockN: (n: number) => `🔓 Unlock (${n})`,
+  failedFile: (name: string) => `Failed: ${name}`,
+  opSummary: (ok: number, failed: number) => `${ok} done, ${failed} failed`,
+
+  // Gallery
+  hiddenGallery: 'Hidden Gallery',
+  refresh: 'Refresh',
+  galleryIntro:
+    "Pick a folder, then select photos to hide. Hidden photos never show in your Gallery or file manager, and viewing them here decrypts them only in memory, only while you're looking.",
+  noFolders: 'No folders added yet. Add one below.',
+  addFolder: '+ Add Folder',
+  remove: 'Remove',
+  noPhotos: 'No photos found in this folder.',
+  galleryLegend: '🔒 already hidden · 🔓 tap to select, then Hide',
+  hide: '🔒 Hide',
+  hideN: (n: number) => `🔒 Hide (${n})`,
+  hiding: (cur: number, total: number, name: string) => `Hiding ${cur}/${total} — ${name}`,
+  failed: 'Failed',
+  done: 'Done',
+  hiddenOk: (n: number) => `${n} photo(s) hidden.`,
+  hiddenPartial: (ok: number, failed: number) => `${ok} hidden, ${failed} failed`,
+  ok: 'OK',
+
+  // Settings
+  biometricUnlock: 'Biometric unlock',
+  enabled: 'Enabled',
+  off: 'Off',
+  biometricUnavailable: 'Not available on this device',
+  newRecoveryKey: 'Create a new recovery key',
+  newRecoveryKeyNote: 'Your old recovery key stops working immediately.',
+  privacyPolicy: 'Privacy policy',
+  aboutRow: 'An app by NAVICORE — navicore.co',
+  noDataRow: 'No ads, no account, no internet access, no data collected',
+  version: 'Version'
+};
+
+export type Strings = typeof en;
+
+const bn: Strings = {
+  tagline: 'যা গুরুত্বপূর্ণ, তা সুরক্ষিত রাখুন।',
+  byNavicore: 'NAVICORE-এর তৈরি',
+  language: 'ভাষা',
+  langEnglish: 'English',
+  langBangla: 'বাংলা',
+
+  setupTitle: 'আপনার ভল্ট পাসওয়ার্ড সেট করুন',
+  passwordPlaceholder: 'পাসওয়ার্ড',
+  confirmPasswordPlaceholder: 'পাসওয়ার্ড আবার লিখুন',
+  setupNote:
+    'আপনার ফাইল শুধু এই ডিভাইসেই এনক্রিপ্ট হয়। NaviGuard-এ কোনো অ্যাকাউন্ট, সার্ভার বা ইন্টারনেট সংযোগ নেই — NAVICORE-সহ কেউই আপনার পাসওয়ার্ড রিসেট করতে পারবে না।',
+  createVault: 'ভল্ট তৈরি করুন',
+  creatingVault: 'ভল্ট তৈরি হচ্ছে…',
+  slowKdfNote:
+    'এতে কয়েক সেকেন্ড লাগতে পারে — এনক্রিপশন কী তৈরিতে ইচ্ছাকৃতভাবে বেশি সময় লাগে, যাতে অনুমান করে পাসওয়ার্ড ভাঙা কঠিন হয়।',
+
+  errPasswordsDontMatch: 'পাসওয়ার্ড দুটি মিলছে না',
+  errPasswordTooShort: 'কমপক্ষে ৮টি অক্ষর ব্যবহার করুন',
+  errIncorrectPassword: 'পাসওয়ার্ড সঠিক নয়',
+  errIncorrectRecovery: 'এই রিকভারি কী এই ভল্টের সাথে মিলছে না',
+  errRecoveryFormat: 'রিকভারি কী-তে ২৪টি অক্ষর/সংখ্যা থাকে, যেমন 7KQ2-M9XA-…',
+  errSessionExpired: 'সেশনের মেয়াদ শেষ — আবার আনলক করুন',
+  errSetupFailed: 'সেটআপ ব্যর্থ হয়েছে',
+  errGeneric: 'কিছু একটা সমস্যা হয়েছে',
+
+  unlockPrompt: 'চালিয়ে যেতে পাসওয়ার্ড দিন',
+  unlock: 'আনলক',
+  unlocking: 'আনলক হচ্ছে…',
+  unlockWithBiometrics: 'বায়োমেট্রিক দিয়ে আনলক',
+  forgotPassword: 'পাসওয়ার্ড ভুলে গেছেন?',
+  biometricPromptUnlock: 'NaviGuard আনলক করুন',
+  biometricPromptEnable: 'NaviGuard-এ বায়োমেট্রিক আনলক চালু করুন',
+
+  recoveryKeyTitle: 'আপনার রিকভারি কী',
+  recoveryKeyBody:
+    'পাসওয়ার্ড ভুলে গেলে এটিই আবার ঢোকার একমাত্র উপায়। এটি লিখে রাখুন এবং এই ফোন থেকে দূরে নিরাপদ জায়গায় রাখুন। এটি আর দেখানো হবে না।',
+  recoveryKeyWarning: 'পাসওয়ার্ড ও এই কী দুটোই হারালে আপনার লক করা ফাইল কেউই উদ্ধার করতে পারবে না।',
+  recoveryKeyShare: 'পাসওয়ার্ড ম্যানেজারে সংরক্ষণ…',
+  recoveryKeyConfirm: 'আমি রিকভারি কী সংরক্ষণ করেছি',
+  recoveryKeyConfirmCheck: 'আমি বুঝেছি, NAVICORE আমার ফাইল উদ্ধার করতে পারবে না',
+  recoveryKeyUpgradeNote:
+    'NaviGuard এখন আর কোনো শেয়ার করা মাস্টার পাসওয়ার্ড ব্যবহার করে না। আপনার ভল্টের জন্য এই নতুন রিকভারি কী সেটির জায়গা নিচ্ছে।',
+
+  recoveryTitle: 'অ্যাক্সেস পুনরুদ্ধার',
+  recoveryBody: 'ভল্ট তৈরির সময় সংরক্ষণ করা রিকভারি কী লিখুন। এরপরই নতুন পাসওয়ার্ড সেট করবেন।',
+  recoveryLegacyBody:
+    'এই ভল্টটি পুরনো সংস্করণে তৈরি। আপনাকে দেওয়া মাস্টার পাসওয়ার্ড লিখুন — এরপর নতুন পাসওয়ার্ড সেট করবেন এবং নিজস্ব রিকভারি কী পাবেন।',
+  recoveryKeyPlaceholder: 'XXXX-XXXX-XXXX-XXXX-XXXX-XXXX',
+  legacyMasterPlaceholder: 'পুরনো মাস্টার পাসওয়ার্ড',
+  continue: 'এগিয়ে যান',
+  checking: 'যাচাই হচ্ছে…',
+  back: 'ফিরে যান',
+
+  newPasswordTitle: 'নতুন পাসওয়ার্ড সেট করুন',
+  newPasswordBody: 'আপনি রিকভারি কী ব্যবহার করেছেন। এগোনোর আগে এমন একটি পাসওয়ার্ড সেট করুন যা শুধু আপনি জানেন।',
+  newPasswordPlaceholder: 'নতুন পাসওয়ার্ড',
+  confirmNewPasswordPlaceholder: 'নতুন পাসওয়ার্ড আবার লিখুন',
+  savePassword: 'পাসওয়ার্ড সংরক্ষণ',
+  saving: 'সংরক্ষণ হচ্ছে…',
+
+  appName: 'NaviGuard',
+  gallery: '🖼 গ্যালারি',
+  settings: 'সেটিংস',
+  selectFolderTitle: 'সুরক্ষার জন্য একটি ফোল্ডার বেছে নিন — USB ড্রাইভ বা ফোনের স্টোরেজ',
+  selectFolderNote: 'বেছে নেওয়া ফোল্ডারের শুধু উপরের স্তরের ফাইলগুলো সুরক্ষিত হয় — সাবফোল্ডার এখনো অন্তর্ভুক্ত নয়।',
+  chooseFolder: 'ফোল্ডার বেছে নিন',
+  changeFolder: 'ফোল্ডার বদলান',
+  filesCount: (n: number) => `${n}টি ফাইল`,
+  selectedHint: (n: number) => `${n}টি নির্বাচিত — লক/আনলক শুধু এগুলোর উপর কাজ করবে`,
+  selectHint: 'একটি ফাইল বাছতে ট্যাপ করুন, অথবা কিছু না বেছে সব ফাইলে কাজ করুন',
+  lockAll: '🔒 সব লক',
+  lockN: (n: number) => `🔒 লক (${n})`,
+  unlockAll: '🔓 সব আনলক',
+  unlockN: (n: number) => `🔓 আনলক (${n})`,
+  failedFile: (name: string) => `ব্যর্থ: ${name}`,
+  opSummary: (ok: number, failed: number) => `${ok}টি সম্পন্ন, ${failed}টি ব্যর্থ`,
+
+  hiddenGallery: 'হিডেন গ্যালারি',
+  refresh: 'রিফ্রেশ',
+  galleryIntro:
+    'একটি ফোল্ডার বেছে নিন, তারপর লুকানোর জন্য ছবি নির্বাচন করুন। লুকানো ছবি গ্যালারি বা ফাইল ম্যানেজারে দেখা যায় না, আর এখানে দেখার সময় শুধু মেমরিতে ডিক্রিপ্ট হয়, শুধু যতক্ষণ আপনি দেখছেন।',
+  noFolders: 'এখনো কোনো ফোল্ডার যোগ করা হয়নি। নিচে যোগ করুন।',
+  addFolder: '+ ফোল্ডার যোগ করুন',
+  remove: 'সরান',
+  noPhotos: 'এই ফোল্ডারে কোনো ছবি পাওয়া যায়নি।',
+  galleryLegend: '🔒 লুকানো আছে · 🔓 ট্যাপ করে বাছুন, তারপর লুকান',
+  hide: '🔒 লুকান',
+  hideN: (n: number) => `🔒 লুকান (${n})`,
+  hiding: (cur: number, total: number, name: string) => `লুকানো হচ্ছে ${cur}/${total} — ${name}`,
+  failed: 'ব্যর্থ',
+  done: 'সম্পন্ন',
+  hiddenOk: (n: number) => `${n}টি ছবি লুকানো হয়েছে।`,
+  hiddenPartial: (ok: number, failed: number) => `${ok}টি লুকানো হয়েছে, ${failed}টি ব্যর্থ`,
+  ok: 'ঠিক আছে',
+
+  biometricUnlock: 'বায়োমেট্রিক আনলক',
+  enabled: 'চালু',
+  off: 'বন্ধ',
+  biometricUnavailable: 'এই ডিভাইসে উপলব্ধ নয়',
+  newRecoveryKey: 'নতুন রিকভারি কী তৈরি করুন',
+  newRecoveryKeyNote: 'পুরনো রিকভারি কী সঙ্গে সঙ্গে অকার্যকর হয়ে যাবে।',
+  privacyPolicy: 'গোপনীয়তা নীতি',
+  aboutRow: 'NAVICORE-এর একটি অ্যাপ — navicore.co',
+  noDataRow: 'কোনো বিজ্ঞাপন, অ্যাকাউন্ট, ইন্টারনেট অ্যাক্সেস বা ডেটা সংগ্রহ নেই',
+  version: 'সংস্করণ'
+};
+
+export const STRINGS: Record<Lang, Strings> = { en, bn };
+
+/** Device default: Bangla if the system locale is Bangla, else English. */
+export function detectDeviceLang(): Lang {
+  try {
+    const locale = Intl.DateTimeFormat().resolvedOptions().locale ?? '';
+    return locale.toLowerCase().startsWith('bn') ? 'bn' : 'en';
+  } catch {
+    return 'en';
+  }
+}

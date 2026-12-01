@@ -1,5 +1,7 @@
-import * as FileSystem from 'expo-file-system';
+// SDK 54+ moved the StorageAccessFramework API to the legacy entry point.
+import * as FileSystem from 'expo-file-system/legacy';
 import { encryptFile, decryptFile } from '../crypto/fileCipher';
+import { withAutoLockSuspended } from '../store/autoLock';
 
 const { StorageAccessFramework } = FileSystem;
 
@@ -51,7 +53,11 @@ export type VaultProgress =
  * or null if the user cancelled.
  */
 export async function pickFolder(): Promise<string | null> {
-  const result = await StorageAccessFramework.requestDirectoryPermissionsAsync();
+  // The SAF picker is another activity: without suspension the app's
+  // background auto-lock fires and the result lands on an unmounted screen.
+  const result = await withAutoLockSuspended(() =>
+    StorageAccessFramework.requestDirectoryPermissionsAsync()
+  );
   return result.granted ? result.directoryUri : null;
 }
 
@@ -59,6 +65,16 @@ function nameFromUri(uri: string): string {
   const decoded = decodeURIComponent(uri);
   const parts = decoded.split('/');
   return parts[parts.length - 1] ?? decoded;
+}
+
+/** A failed lock/unlock must not leave a half-written output file next to the intact original. */
+async function removePartial(uri: string | null): Promise<void> {
+  if (!uri) return;
+  try {
+    await StorageAccessFramework.deleteAsync(uri, { idempotent: true });
+  } catch {
+    // best effort — the original file is untouched either way
+  }
 }
 
 /** Flat listing only (no subfolder recursion) — see README for why. */
@@ -91,8 +107,9 @@ export async function* lockFiles(
   for (let i = 0; i < targets.length; i++) {
     const file = targets[i];
     yield { type: 'progress', current: i + 1, total: targets.length, fileName: file.displayName };
+    let destUri: string | null = null;
     try {
-      const destUri = await StorageAccessFramework.createFileAsync(
+      destUri = await StorageAccessFramework.createFileAsync(
         folderUri,
         `${file.displayName}${LOCKED_SUFFIX}`,
         'application/octet-stream'
@@ -100,6 +117,7 @@ export async function* lockFiles(
       await encryptFile(file.uri, destUri, vaultKey);
       await StorageAccessFramework.deleteAsync(file.uri); // only after a successful encrypt
     } catch (error) {
+      await removePartial(destUri);
       yield { type: 'failed', fileName: file.displayName, error };
     }
   }
@@ -119,8 +137,9 @@ export async function* unlockFiles(
   for (let i = 0; i < targets.length; i++) {
     const file = targets[i];
     yield { type: 'progress', current: i + 1, total: targets.length, fileName: file.displayName };
+    let destUri: string | null = null;
     try {
-      const destUri = await StorageAccessFramework.createFileAsync(
+      destUri = await StorageAccessFramework.createFileAsync(
         folderUri,
         file.displayName,
         'application/octet-stream'
@@ -128,6 +147,7 @@ export async function* unlockFiles(
       await decryptFile(file.uri, destUri, vaultKey); // throws on wrong key / tampered file
       await StorageAccessFramework.deleteAsync(file.uri); // only after a successful decrypt
     } catch (error) {
+      await removePartial(destUri);
       yield { type: 'failed', fileName: file.displayName, error };
     }
   }

@@ -1,50 +1,57 @@
 import React, { useState } from 'react';
-import { Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 import { shared } from '../theme/styles';
-import { useGuardStore } from '../store/useGuardStore';
+import { colors } from '../theme/colors';
+import { useGuardStore, useT } from '../store/useGuardStore';
+import { ErrorText, PrimaryButton } from '../components/common';
 
 /**
- * Reachable ONLY via a successful master-password unlock. No back button,
- * no skip — per the product requirement, using the master password
- * always forces a fresh password before anything else is reachable.
+ * Reachable ONLY via a successful recovery unlock. No back button, no skip —
+ * recovery always forces a fresh password before anything else is reachable.
  */
 export default function ForceChangePasswordScreen() {
+  const t = useT();
   const [newPassword, setNewPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const errorMessage = useGuardStore((s) => s.errorMessage);
+  const busy = useGuardStore((s) => s.busy);
   const completeForcedPasswordChange = useGuardStore((s) => s.completeForcedPasswordChange);
 
   return (
     <View style={shared.screen}>
-      <Text style={shared.title}>Set a new password</Text>
-      <Text style={shared.body}>
-        You unlocked with the master password. Set a password only you know before continuing.
-      </Text>
+      <Text style={shared.title}>{t.newPasswordTitle}</Text>
+      <Text style={shared.body}>{t.newPasswordBody}</Text>
 
       <TextInput
         style={shared.input}
-        placeholder="New password"
-        placeholderTextColor="#4E6480"
+        placeholder={t.newPasswordPlaceholder}
+        placeholderTextColor={colors.placeholder}
         secureTextEntry
+        autoCapitalize="none"
+        autoCorrect={false}
+        editable={!busy}
         value={newPassword}
         onChangeText={setNewPassword}
       />
       <TextInput
         style={shared.input}
-        placeholder="Confirm new password"
-        placeholderTextColor="#4E6480"
+        placeholder={t.confirmNewPasswordPlaceholder}
+        placeholderTextColor={colors.placeholder}
         secureTextEntry
+        autoCapitalize="none"
+        autoCorrect={false}
+        editable={!busy}
         value={confirm}
         onChangeText={setConfirm}
       />
-      {errorMessage && <Text style={shared.errorText}>{errorMessage}</Text>}
+      <ErrorText />
 
-      <TouchableOpacity
-        style={shared.primaryButton}
+      <PrimaryButton
+        label={t.savePassword}
+        busyLabel={t.saving}
+        busy={busy}
+        disabled={newPassword.length === 0}
         onPress={() => completeForcedPasswordChange(newPassword, confirm)}
-      >
-        <Text style={shared.primaryButtonText}>Save Password</Text>
-      </TouchableOpacity>
+      />
     </View>
   );
 }

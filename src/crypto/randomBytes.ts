@@ -1,17 +1,13 @@
-import crypto from 'react-native-quick-crypto';
+import { getRandomBytes } from 'expo-crypto';
 
 /**
- * Wraps react-native-quick-crypto's randomBytes in a plain-JS Buffer
- * immediately. Necessary because quick-crypto's raw return value isn't
- * guaranteed to share a prototype with the global `buffer` package's
- * Buffer class — calling .toString('base64') directly on it can route
- * into quick-base64's native-accelerated path, which has a confirmed
- * compatibility bug with the specific versions this project is pinned
- * to (see git history / commit messages around Aug 2026 for the full
- * debugging trail). Re-wrapping via Buffer.from() forces use of the
- * plain, dependency-free JS base64 implementation instead — slightly
- * slower, always correct.
+ * CSPRNG bytes from the platform (Android: SecureRandom via expo-crypto).
+ * Replaces react-native-quick-crypto, which was the app's only consumer of
+ * that native module and the root of the earlier New Architecture /
+ * quick-base64 pinning problems. Wrapped in Buffer so callers keep the
+ * Buffer API. expo-crypto caps a single call at 1024 bytes; NaviGuard
+ * never asks for more than 32.
  */
 export function randomBytes(size: number): Buffer {
-  return Buffer.from(crypto.randomBytes(size));
+  return Buffer.from(getRandomBytes(size));
 }

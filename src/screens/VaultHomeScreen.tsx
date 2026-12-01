@@ -2,11 +2,13 @@ import React, { useState } from 'react';
 import { FlatList, Text, TouchableOpacity, View } from 'react-native';
 import { shared } from '../theme/styles';
 import { colors } from '../theme/colors';
-import { useGuardStore } from '../store/useGuardStore';
+import { useGuardStore, useT } from '../store/useGuardStore';
 import * as VaultFolderManager from '../vault/vaultFolderManager';
 import type { VaultFile } from '../vault/vaultFolderManager';
+import { Header, PrimaryButton } from '../components/common';
 
 export default function VaultHomeScreen() {
+  const t = useT();
   const vaultKey = useGuardStore((s) => s.vaultKey);
   const openSettings = useGuardStore((s) => s.openSettings);
   const openHiddenGallery = useGuardStore((s) => s.openHiddenGallery);
@@ -15,17 +17,25 @@ export default function VaultHomeScreen() {
   const [files, setFiles] = useState<VaultFile[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  const [progressText, setProgressText] = useState('');
+  const [statusText, setStatusText] = useState('');
+  const [statusIsError, setStatusIsError] = useState(false);
 
   async function refresh(uri: string) {
-    setFiles(await VaultFolderManager.listFiles(uri));
-    setSelected(new Set()); // selection is per-listing; a fresh file list invalidates it
+    try {
+      setFiles(await VaultFolderManager.listFiles(uri));
+    } catch (err) {
+      setStatusIsError(true);
+      setStatusText(err instanceof Error ? err.message : String(err));
+      setFiles([]);
+    }
+    setSelected(new Set()); // a fresh listing invalidates the selection
   }
 
   async function choosePress() {
     const uri = await VaultFolderManager.pickFolder();
     if (uri) {
       setFolderUri(uri);
+      setStatusText('');
       await refresh(uri);
     }
   }
@@ -44,103 +54,79 @@ export default function VaultHomeScreen() {
   ) {
     if (!folderUri || !vaultKey) return;
     setBusy(true);
+    setStatusIsError(false);
+    const failedNames: string[] = [];
+    let total = 0;
     for await (const result of op(folderUri, vaultKey)) {
       if (result.type === 'progress') {
-        setProgressText(`${result.current}/${result.total} — ${result.fileName}`);
+        setStatusText(`${result.current}/${result.total} — ${result.fileName}`);
       } else if (result.type === 'failed') {
-        setProgressText(`Failed: ${result.fileName}`);
+        failedNames.push(result.fileName);
+      } else if (result.type === 'done') {
+        total = result.filesProcessed;
       }
     }
     setBusy(false);
+    if (failedNames.length > 0) {
+      setStatusIsError(true);
+      setStatusText(`${t.opSummary(total - failedNames.length, failedNames.length)}\n${t.failedFile(failedNames.join(', '))}`);
+    } else {
+      setStatusText('');
+    }
     await refresh(folderUri);
   }
 
-  async function runLock() {
-    if (!folderUri) return;
-    // Selection, if any, filters to just those files — but only the ones
-    // that are actually lockable (unlocked). Selecting a mix of locked
-    // and unlocked files and hitting "Lock" only acts on the unlocked ones.
+  const runLock = () => {
     const targets =
-      selected.size > 0
-        ? files.filter((f) => selected.has(f.uri) && !f.isLocked)
-        : files.filter((f) => !f.isLocked);
-    await runOp((uri, key) => VaultFolderManager.lockFiles(uri, targets, key));
-  }
+      selected.size > 0 ? files.filter((f) => selected.has(f.uri) && !f.isLocked) : files.filter((f) => !f.isLocked);
+    return runOp((uri, key) => VaultFolderManager.lockFiles(uri, targets, key));
+  };
 
-  async function runUnlock() {
-    if (!folderUri) return;
+  const runUnlock = () => {
     const targets =
-      selected.size > 0
-        ? files.filter((f) => selected.has(f.uri) && f.isLocked)
-        : files.filter((f) => f.isLocked);
-    await runOp((uri, key) => VaultFolderManager.unlockFiles(uri, targets, key));
-  }
+      selected.size > 0 ? files.filter((f) => selected.has(f.uri) && f.isLocked) : files.filter((f) => f.isLocked);
+    return runOp((uri, key) => VaultFolderManager.unlockFiles(uri, targets, key));
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.navyBase }}>
-      <View
-        style={{
-          flexDirection: 'row',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          padding: 20,
-          paddingTop: 56
-        }}
-      >
-        <Text style={{ color: colors.textPrimary, fontSize: 22, fontWeight: '700' }}>
-          NaviGuard
-        </Text>
-        <View style={{ flexDirection: 'row', gap: 20 }}>
-          <TouchableOpacity onPress={openHiddenGallery}>
-            <Text style={{ color: colors.goldPrimary, fontSize: 15 }}>🖼 Gallery</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={openSettings}>
-            <Text style={{ color: colors.goldPrimary, fontSize: 15 }}>Settings</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+      <Header
+        title={t.appName}
+        right={
+          <View style={{ flexDirection: 'row', gap: 20 }}>
+            <TouchableOpacity onPress={openHiddenGallery} disabled={busy} hitSlop={8}>
+              <Text style={{ color: colors.goldPrimary, fontSize: 15 }}>{t.gallery}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={openSettings} disabled={busy} hitSlop={8}>
+              <Text style={{ color: colors.goldPrimary, fontSize: 15 }}>{t.settings}</Text>
+            </TouchableOpacity>
+          </View>
+        }
+      />
 
       <View style={{ flex: 1, paddingHorizontal: 20 }}>
         {!folderUri ? (
           <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-            <Text style={[shared.sectionTitle, { textAlign: 'center' }]}>
-              Select a folder to guard — USB drive or phone storage
-            </Text>
-            <Text style={shared.body}>
-              Only the top-level files in the folder you pick are guarded — subfolders aren't
-              included yet.
-            </Text>
-            <TouchableOpacity style={shared.primaryButton} onPress={choosePress}>
-              <Text style={shared.primaryButtonText}>Choose Folder</Text>
-            </TouchableOpacity>
+            <Text style={[shared.sectionTitle, { textAlign: 'center' }]}>{t.selectFolderTitle}</Text>
+            <Text style={shared.body}>{t.selectFolderNote}</Text>
+            <PrimaryButton label={t.chooseFolder} onPress={choosePress} style={{ alignSelf: 'stretch' }} />
           </View>
         ) : (
           <>
-            <View
-              style={{
-                flexDirection: 'row',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: 4
-              }}
-            >
-              <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '600' }}>
-                {files.length} files
-              </Text>
-              <TouchableOpacity onPress={choosePress}>
-                <Text style={{ color: colors.goldPrimary }}>Change folder</Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+              <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '600' }}>{t.filesCount(files.length)}</Text>
+              <TouchableOpacity onPress={choosePress} disabled={busy}>
+                <Text style={{ color: colors.goldPrimary }}>{t.changeFolder}</Text>
               </TouchableOpacity>
             </View>
 
             <Text style={{ color: colors.textSecondary, fontSize: 12, marginBottom: 8 }}>
-              {selected.size > 0
-                ? `${selected.size} selected — Lock/Unlock will act on just these`
-                : 'Tap a file to select just that one, or leave nothing selected to act on all'}
+              {selected.size > 0 ? t.selectedHint(selected.size) : t.selectHint}
             </Text>
 
-            {busy && (
-              <Text style={{ color: colors.textSecondary, marginBottom: 12 }}>
-                {progressText}
+            {statusText.length > 0 && (
+              <Text style={{ color: statusIsError ? colors.danger : colors.textSecondary, marginBottom: 12 }}>
+                {statusText}
               </Text>
             )}
 
@@ -152,12 +138,15 @@ export default function VaultHomeScreen() {
                 return (
                   <TouchableOpacity
                     onPress={() => toggleSelect(item.uri)}
+                    disabled={busy}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: isSelected }}
                     style={{
                       flexDirection: 'row',
                       alignItems: 'center',
                       paddingVertical: 12,
                       borderBottomWidth: 1,
-                      borderBottomColor: '#1E2E42',
+                      borderBottomColor: colors.divider,
                       backgroundColor: isSelected ? colors.navyElevated : 'transparent',
                       paddingHorizontal: isSelected ? 8 : 0,
                       borderRadius: isSelected ? 8 : 0
@@ -176,46 +165,31 @@ export default function VaultHomeScreen() {
                         justifyContent: 'center'
                       }}
                     >
-                      {isSelected && (
-                        <Text style={{ color: colors.navyDeep, fontSize: 12, fontWeight: '700' }}>
-                          ✓
-                        </Text>
-                      )}
+                      {isSelected && <Text style={{ color: colors.navyDeep, fontSize: 12, fontWeight: '700' }}>✓</Text>}
                     </View>
-                    <Text
-                      style={{
-                        color: item.isLocked ? colors.goldPrimary : colors.textSecondary,
-                        marginRight: 10,
-                        fontSize: 16
-                      }}
-                    >
+                    <Text style={{ color: item.isLocked ? colors.goldPrimary : colors.textSecondary, marginRight: 10, fontSize: 16 }}>
                       {item.isLocked ? '🔒' : '🔓'}
                     </Text>
-                    <Text style={{ color: colors.textPrimary, fontSize: 15, flex: 1 }}>
-                      {item.displayName}
-                    </Text>
+                    <Text style={{ color: colors.textPrimary, fontSize: 15, flex: 1 }}>{item.displayName}</Text>
                   </TouchableOpacity>
                 );
               }}
             />
 
             <View style={{ flexDirection: 'row', gap: 12, marginVertical: 16 }}>
-              <TouchableOpacity
-                style={[shared.primaryButton, { flex: 1, marginTop: 0 }]}
-                disabled={busy}
+              <PrimaryButton
+                label={selected.size > 0 ? t.lockN(selected.size) : t.lockAll}
+                busy={busy}
                 onPress={runLock}
-              >
-                <Text style={shared.primaryButtonText}>
-                  🔒 Lock{selected.size > 0 ? ` (${selected.size})` : ' All'}
-                </Text>
-              </TouchableOpacity>
+                style={{ flex: 1, marginTop: 0 }}
+              />
               <TouchableOpacity
-                style={[shared.secondaryButton, { flex: 1, marginTop: 0 }]}
+                style={[shared.secondaryButton, { flex: 1, marginTop: 0 }, busy && { opacity: 0.6 }]}
                 disabled={busy}
                 onPress={runUnlock}
               >
                 <Text style={shared.secondaryButtonText}>
-                  🔓 Unlock{selected.size > 0 ? ` (${selected.size})` : ' All'}
+                  {selected.size > 0 ? t.unlockN(selected.size) : t.unlockAll}
                 </Text>
               </TouchableOpacity>
             </View>

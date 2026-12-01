@@ -1,14 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { Linking, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { Linking, ScrollView, Switch, Text, TouchableOpacity, View } from 'react-native';
+import Constants from 'expo-constants';
 import { shared } from '../theme/styles';
 import { colors } from '../theme/colors';
-import { useGuardStore } from '../store/useGuardStore';
+import { useGuardStore, useT } from '../store/useGuardStore';
 import * as BiometricGate from '../crypto/biometricGate';
-import * as GuardController from '../crypto/guardController';
+import { ErrorText, Header, LanguageToggle } from '../components/common';
+import { withAutoLockSuspended } from '../store/autoLock';
+
+const PRIVACY_URL =
+  (Constants.expoConfig?.extra?.privacyPolicyUrl as string | undefined) ?? 'https://navicore.co/privacy/naviguard';
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <View style={{ paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#1E2E42' }}>
+    <View style={{ paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.divider }}>
       <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '600' }}>{label}</Text>
       <Text style={{ color: colors.textSecondary, fontSize: 13, marginTop: 2 }}>{value}</Text>
     </View>
@@ -16,40 +21,60 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 export default function SettingsScreen() {
+  const t = useT();
   const backToVaultHome = useGuardStore((s) => s.backToVaultHome);
   const vaultKey = useGuardStore((s) => s.vaultKey);
+  const lang = useGuardStore((s) => s.lang);
+  const busy = useGuardStore((s) => s.busy);
+  const regenerateRecoveryKey = useGuardStore((s) => s.regenerateRecoveryKey);
 
   const [biometricAvailable, setBiometricAvailable] = useState(false);
   const [biometricEnabled, setBiometricEnabled] = useState(false);
-  const [email, setEmail] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     (async () => {
-      setBiometricAvailable(await BiometricGate.isAvailable());
-      setBiometricEnabled(await BiometricGate.isEnrolled());
-      setEmail(await GuardController.recoveryEmail());
-    })();
+      const available = await BiometricGate.isAvailable();
+      const enrolled = await BiometricGate.isEnrolled();
+      if (!cancelled) {
+        setBiometricAvailable(available);
+        setBiometricEnabled(enrolled);
+      }
+    })().catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  return (
-    <View style={{ flex: 1, backgroundColor: colors.navyBase, paddingTop: 56 }}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          paddingHorizontal: 20,
-          marginBottom: 20
-        }}
-      >
-        <TouchableOpacity onPress={backToVaultHome} style={{ marginRight: 16 }}>
-          <Text style={{ color: colors.goldPrimary, fontSize: 22 }}>‹</Text>
-        </TouchableOpacity>
-        <Text style={{ color: colors.textPrimary, fontSize: 20, fontWeight: '700' }}>
-          Settings
-        </Text>
-      </View>
+  async function toggleBiometric(checked: boolean) {
+    try {
+      if (checked) {
+        if (!vaultKey) return;
+        await withAutoLockSuspended(() => BiometricGate.enroll(vaultKey, t.biometricPromptEnable));
+        setBiometricEnabled(true);
+      } else {
+        await BiometricGate.disable();
+        setBiometricEnabled(false);
+      }
+    } catch {
+      setBiometricEnabled(await BiometricGate.isEnrolled());
+    }
+  }
 
-      <View style={{ paddingHorizontal: 20 }}>
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.navyBase }}>
+      <Header title={t.settings} onBack={backToVaultHome} />
+
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }}>
+        <View style={{ paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.divider }}>
+          <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '600', marginBottom: 10 }}>
+            {t.language}
+          </Text>
+          <View style={{ alignItems: 'flex-start' }}>
+            <LanguageToggle />
+          </View>
+        </View>
+
         <View
           style={{
             flexDirection: 'row',
@@ -57,49 +82,40 @@ export default function SettingsScreen() {
             alignItems: 'center',
             paddingVertical: 14,
             borderBottomWidth: 1,
-            borderBottomColor: '#1E2E42'
+            borderBottomColor: colors.divider
           }}
         >
-          <View>
-            <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '600' }}>
-              Biometric unlock
-            </Text>
+          <View style={{ flexShrink: 1 }}>
+            <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '600' }}>{t.biometricUnlock}</Text>
             <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
-              {biometricEnabled ? 'Enabled' : 'Off'}
+              {!biometricAvailable ? t.biometricUnavailable : biometricEnabled ? t.enabled : t.off}
             </Text>
           </View>
-          <Switch
-            value={biometricEnabled}
-            disabled={!biometricAvailable}
-            onValueChange={async (checked) => {
-              if (checked) {
-                if (!vaultKey) return;
-                await BiometricGate.enroll(vaultKey);
-                setBiometricEnabled(true);
-              } else {
-                await BiometricGate.disable();
-                setBiometricEnabled(false);
-              }
-            }}
-          />
+          <Switch value={biometricEnabled} disabled={!biometricAvailable} onValueChange={toggleBiometric} />
         </View>
 
-        <Row label="Recovery email" value={email ?? 'Not set'} />
-        <Row label="Ads" value="None — this app is free and non-commercial" />
-        <Row label="NaviGuard" value="An app by NAVICORE — navicore.co" />
+        <TouchableOpacity
+          onPress={regenerateRecoveryKey}
+          disabled={busy}
+          style={{ paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.divider }}
+        >
+          <Text style={{ color: colors.goldPrimary, fontSize: 15, fontWeight: '600' }}>{t.newRecoveryKey}</Text>
+          <Text style={{ color: colors.textSecondary, fontSize: 13, marginTop: 2 }}>{t.newRecoveryKeyNote}</Text>
+        </TouchableOpacity>
+        <ErrorText />
+
+        <Row label="NaviGuard" value={t.noDataRow} />
+        <Row label={t.version} value={Constants.expoConfig?.version ?? '—'} />
+        <Row label="NAVICORE" value={t.aboutRow} />
 
         <TouchableOpacity
           style={shared.secondaryButton}
-          onPress={() => {
-            const body = `My account email: ${email ?? ''}\n(Sent from NaviGuard settings.)`;
-            Linking.openURL(
-              `mailto:support@navicore.co?subject=${encodeURIComponent('NaviGuard recovery request')}&body=${encodeURIComponent(body)}`
-            );
-          }}
+          // Not suspended: leaving for the browser should lock the vault.
+          onPress={() => Linking.openURL(`${PRIVACY_URL}${lang === 'bn' ? '#bn' : ''}`)}
         >
-          <Text style={shared.secondaryButtonText}>Request password recovery</Text>
+          <Text style={shared.secondaryButtonText}>{t.privacyPolicy}</Text>
         </TouchableOpacity>
-      </View>
+      </ScrollView>
     </View>
   );
 }

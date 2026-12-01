@@ -1,37 +1,66 @@
 import * as GuardKeyManager from './guardKeyManager';
 import * as SecureVaultStore from './secureVaultStore';
-import { combineWithInstallSalt } from './passwordMaterial';
-import { getMasterPassword } from './masterPasswordProvider';
+import { RECOVERY_VERSION_KEY, recoverySecretFor } from './passwordMaterial';
+import { randomBytes } from './randomBytes';
+import { RECOVERY_KEY_BYTES, encodeRecoveryKey, formatRecoveryKey } from './recoveryKey';
 
 export type UnlockResult =
   | { type: 'success'; vaultKey: Buffer; mustChangePassword: boolean }
   | { type: 'wrongCredential' }
+  | { type: 'invalidFormat' }
   | { type: 'notSetUp' };
 
 export async function isSetUp(): Promise<boolean> {
   return SecureVaultStore.isSetupComplete();
 }
 
-export async function recoveryEmail(): Promise<string | null> {
-  return SecureVaultStore.getRecoveryEmail();
+/**
+ * Generates a fresh per-install recovery key, wraps the Vault Key under it
+ * (replacing whatever recovery slot existed — including a legacy
+ * master-password slot), and marks it un-acknowledged until the user
+ * confirms they saved it. Returns the display-formatted key; it is never
+ * persisted in plaintext.
+ */
+export async function issueRecoveryKey(vaultKey: Buffer): Promise<string> {
+  const canonical = encodeRecoveryKey(randomBytes(RECOVERY_KEY_BYTES));
+  const slot = await GuardKeyManager.createMasterSlot(canonical, vaultKey);
+  await SecureVaultStore.setRecoveryKeyAcknowledged(false);
+  await SecureVaultStore.saveRecoverySlot(slot, RECOVERY_VERSION_KEY);
+  await SecureVaultStore.deleteLegacyRecoveryEmail();
+  return formatRecoveryKey(canonical);
 }
 
-/** Called once, on first launch. */
-export async function setupVault(userPassword: string, recoveryEmail: string): Promise<void> {
+/**
+ * Called after every successful unlock. Returns a NEW recovery key to show
+ * if the vault still uses the legacy master-password slot, or if a
+ * previously issued key was never confirmed as saved. Otherwise null.
+ */
+export async function recoveryKeyToIssue(vaultKey: Buffer): Promise<string | null> {
+  const version = await SecureVaultStore.getRecoveryVersion();
+  const acknowledged = await SecureVaultStore.isRecoveryKeyAcknowledged();
+  if (version === RECOVERY_VERSION_KEY && acknowledged) return null;
+  return issueRecoveryKey(vaultKey);
+}
+
+export async function acknowledgeRecoveryKey(): Promise<void> {
+  await SecureVaultStore.setRecoveryKeyAcknowledged(true);
+}
+
+/** Called once, on first launch. Returns the Vault Key and its recovery key. */
+export async function setupVault(
+  userPassword: string
+): Promise<{ vaultKey: Buffer; recoveryKey: string }> {
   const alreadySetUp = await SecureVaultStore.isSetupComplete();
   if (alreadySetUp) throw new Error('Vault already set up on this device');
 
   const vaultKey = GuardKeyManager.generateVaultKey();
-  const installSalt = await SecureVaultStore.getOrCreateInstallSalt();
-
+  await SecureVaultStore.getOrCreateInstallSalt();
   const userSlot = await GuardKeyManager.createUserSlot(userPassword, vaultKey);
-  const masterCombined = combineWithInstallSalt(getMasterPassword(), installSalt);
-  const masterSlot = await GuardKeyManager.createMasterSlot(masterCombined, vaultKey);
-
   await SecureVaultStore.saveUserSlot(userSlot);
-  await SecureVaultStore.saveMasterSlot(masterSlot);
-  await SecureVaultStore.saveRecoveryEmail(recoveryEmail);
+  const recoveryKey = await issueRecoveryKey(vaultKey);
+  await SecureVaultStore.setForcePasswordChange(false);
   await SecureVaultStore.markSetupComplete();
+  return { vaultKey, recoveryKey };
 }
 
 export async function unlockWithPassword(password: string): Promise<UnlockResult> {
@@ -45,23 +74,34 @@ export async function unlockWithPassword(password: string): Promise<UnlockResult
   return { type: 'success', vaultKey: vk, mustChangePassword };
 }
 
-export async function unlockWithMasterPassword(masterPasswordInput: string): Promise<UnlockResult> {
-  const slot = await SecureVaultStore.loadMasterSlot();
+/**
+ * Accepts the per-install recovery key (1.1.0+ vaults) or, for vaults
+ * created by older builds that haven't been migrated yet, the old master
+ * password. Either way the user must set a new password immediately.
+ */
+export async function unlockWithRecoveryInput(input: string): Promise<UnlockResult> {
+  const slot = await SecureVaultStore.loadRecoverySlot();
   if (!slot) return { type: 'notSetUp' };
 
+  const version = await SecureVaultStore.getRecoveryVersion();
   const installSalt = await SecureVaultStore.getOrCreateInstallSalt();
-  const combined = combineWithInstallSalt(masterPasswordInput, installSalt);
-  const vk = await GuardKeyManager.tryUnlock(combined, slot);
+  const resolved = recoverySecretFor(input, version, installSalt);
+  if (!resolved.ok) return { type: 'invalidFormat' };
+
+  const vk = await GuardKeyManager.tryUnlock(resolved.secret, slot);
   if (!vk) return { type: 'wrongCredential' };
 
   // Flip the flag immediately — if the app dies before the user finishes
-  // setting a new password, they're forced through it again next launch
-  // rather than getting free access on the (now-handed-out) master password.
+  // setting a new password, they're forced through it again next launch.
   await SecureVaultStore.setForcePasswordChange(true);
   return { type: 'success', vaultKey: vk, mustChangePassword: true };
 }
 
-/** MUST be called right after a master-password unlock, before anything else is reachable. */
+export async function isPasswordChangeForced(): Promise<boolean> {
+  return SecureVaultStore.isPasswordChangeForced();
+}
+
+/** MUST be called right after a recovery unlock, before anything else is reachable. */
 export async function rotatePassword(vaultKey: Buffer, newPassword: string): Promise<void> {
   const newSlot = await GuardKeyManager.rotateUserSlot(newPassword, vaultKey);
   await SecureVaultStore.saveUserSlot(newSlot);
