@@ -32,7 +32,7 @@ Vault Key (32 random bytes)  ← encrypts every file (.nvg = [12B nonce][ciphert
  ├─ user slot      = AES-GCM(scrypt(password),      canary‖VK)
  └─ recovery slot  = AES-GCM(scrypt(recovery key),  canary‖VK)
 ```
-- Recovery key: 120-bit, Crockford Base32, shown once at setup, must be acknowledged; rotatable in Settings. NAVICORE cannot recover vaults.
+- Recovery key: 120-bit, Crockford Base32, shown once at setup, must be acknowledged. **One-time use** — after a recovery the Vault Key is re-wrapped under a new key, which overwrites the old slot. Also rotatable in Settings. Per-install only: a leaked key exposes one vault, never anyone else's. NAVICORE cannot recover vaults.
 - Recovery forces a new password before the vault opens.
 - Vault Key lives only in memory while unlocked; leaving the app wipes it (except while a system picker / share sheet / biometric prompt opened by the app is showing — `src/store/autoLock.ts`).
 - **Legacy vaults (pre-1.1.0)** used a global build-time master password. On first unlock with 1.1.0 they're migrated to a recovery key; until then the recovery screen accepts the typed old master password. No master password exists in the app or repo.
