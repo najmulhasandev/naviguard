@@ -56,6 +56,13 @@ assert.equal(await km.tryUnlock(r2.secret, recSlot), null);
 assert.deepEqual(pm.recoverySecretFor('not a key', pm.RECOVERY_VERSION_KEY, 'AAAA'), { ok: false, reason: 'invalidFormat' });
 ok('recovery slot (v2): typed key (lowercase) unwraps VK, other key rejected, bad format short-circuits');
 
+// 2b. One-time use: re-wrapping under a new key kills the old key
+const nextKey = rk.encodeRecoveryKey(randomBytes(rk.RECOVERY_KEY_BYTES));
+const rotatedSlot = await km.createMasterSlot(nextKey, vk);
+assert.equal(await km.tryUnlock(r1.secret, rotatedSlot), null);
+assert.deepEqual(Buffer.from(await km.tryUnlock(nextKey, rotatedSlot)), vk);
+ok('recovery rotation: used key rejected by replacement slot, new key unwraps VK');
+
 // 3. Legacy (pre-1.1.0) master-password slot still recoverable without any secret in the app
 const installSalt = pm.generateInstallSalt();
 const legacySlot = await km.createMasterSlot(pm.combineWithInstallSalt('old-master-pw', installSalt), vk);

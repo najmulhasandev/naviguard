@@ -91,9 +91,13 @@ export async function unlockWithRecoveryInput(input: string): Promise<UnlockResu
   const vk = await GuardKeyManager.tryUnlock(resolved.secret, slot);
   if (!vk) return { type: 'wrongCredential' };
 
-  // Flip the flag immediately — if the app dies before the user finishes
-  // setting a new password, they're forced through it again next launch.
+  // Flip both flags immediately so an app kill can't skip them:
+  // - forced password change on every unlock until a new password is set
+  // - the recovery key is ONE-TIME USE: marking it un-acknowledged makes
+  //   the next afterUnlock() wrap the Vault Key under a brand-new key,
+  //   which overwrites (and so permanently invalidates) the one just used.
   await SecureVaultStore.setForcePasswordChange(true);
+  await SecureVaultStore.setRecoveryKeyAcknowledged(false);
   return { type: 'success', vaultKey: vk, mustChangePassword: true };
 }
 

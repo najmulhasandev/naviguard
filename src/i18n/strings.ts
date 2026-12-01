@@ -47,11 +47,15 @@ const en = {
   recoveryKeyConfirmCheck: 'I understand NAVICORE cannot recover my files',
   recoveryKeyUpgradeNote:
     'NaviGuard no longer uses a shared master password. This new recovery key replaces it for your vault.',
+  recoveryKeyUsedNote:
+    'Recovery keys work only once. The key you just used no longer works — save this new one.',
+  recoveryKeyManualNote: 'Your previous recovery key no longer works. Save this new one.',
+  recoveryKeyResumeNote: 'The last recovery key was not confirmed as saved, so it was replaced with this one.',
 
   // Recovery entry
   recoveryTitle: 'Recover access',
   recoveryBody:
-    'Enter the recovery key you saved when you created your vault. You will set a new password right after.',
+    'Enter your saved recovery key. You will set a new password right after, and get a new recovery key — each key works only once.',
   recoveryLegacyBody:
     'This vault was created with an older version. Enter the master password you were given — you will then set a new password and receive your own recovery key.',
   recoveryKeyPlaceholder: 'XXXX-XXXX-XXXX-XXXX-XXXX-XXXX',
@@ -163,9 +167,14 @@ const bn: Strings = {
   recoveryKeyConfirmCheck: 'আমি বুঝেছি, NAVICORE আমার ফাইল উদ্ধার করতে পারবে না',
   recoveryKeyUpgradeNote:
     'NaviGuard এখন আর কোনো শেয়ার করা মাস্টার পাসওয়ার্ড ব্যবহার করে না। আপনার ভল্টের জন্য এই নতুন রিকভারি কী সেটির জায়গা নিচ্ছে।',
+  recoveryKeyUsedNote:
+    'রিকভারি কী শুধু একবারই কাজ করে। এইমাত্র ব্যবহৃত কী আর কাজ করবে না — এই নতুন কী-টি সংরক্ষণ করুন।',
+  recoveryKeyManualNote: 'আপনার আগের রিকভারি কী আর কাজ করবে না। এই নতুন কী-টি সংরক্ষণ করুন।',
+  recoveryKeyResumeNote: 'আগের রিকভারি কী সংরক্ষণের নিশ্চয়তা দেওয়া হয়নি, তাই এটি দিয়ে বদলানো হয়েছে।',
 
   recoveryTitle: 'অ্যাক্সেস পুনরুদ্ধার',
-  recoveryBody: 'ভল্ট তৈরির সময় সংরক্ষণ করা রিকভারি কী লিখুন। এরপরই নতুন পাসওয়ার্ড সেট করবেন।',
+  recoveryBody:
+    'সংরক্ষিত রিকভারি কী লিখুন। এরপরই নতুন পাসওয়ার্ড সেট করবেন এবং নতুন রিকভারি কী পাবেন — প্রতিটি কী শুধু একবারই কাজ করে।',
   recoveryLegacyBody:
     'এই ভল্টটি পুরনো সংস্করণে তৈরি। আপনাকে দেওয়া মাস্টার পাসওয়ার্ড লিখুন — এরপর নতুন পাসওয়ার্ড সেট করবেন এবং নিজস্ব রিকভারি কী পাবেন।',
   recoveryKeyPlaceholder: 'XXXX-XXXX-XXXX-XXXX-XXXX-XXXX',

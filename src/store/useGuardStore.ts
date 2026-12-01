@@ -30,6 +30,15 @@ const UNLOCKED_SCREENS: AppScreen[] = [
 
 const MIN_PASSWORD_LENGTH = 8;
 
+/**
+ * setup   — first key for a new vault
+ * upgrade — replaces a pre-1.1.0 shared master password
+ * used    — previous key was just used for recovery and is now dead
+ * manual  — user asked for a new key in Settings
+ * resume  — a previously issued key was never confirmed as saved
+ */
+export type RecoveryKeyReason = 'setup' | 'upgrade' | 'used' | 'manual' | 'resume';
+
 interface GuardState {
   screen: AppScreen;
   lang: Lang;
@@ -41,8 +50,8 @@ interface GuardState {
   vaultKey: Buffer | null;
   /** Display-formatted recovery key, held only until the user confirms they saved it. */
   pendingRecoveryKey: string | null;
-  /** True when the pending key replaces a legacy master password. */
-  pendingRecoveryIsUpgrade: boolean;
+  /** Why a new recovery key is being shown — drives the explanatory note. */
+  pendingRecoveryReason: RecoveryKeyReason;
   /** Recovery screen mode: legacy master password vs recovery key. */
   legacyRecovery: boolean;
 
@@ -74,7 +83,11 @@ export const useGuardStore = create<GuardState>((set, get) => {
    * forced password change first, then make sure the vault has an
    * acknowledged per-install recovery key (migrates legacy vaults).
    */
-  async function afterUnlock(vaultKey: Buffer, mustChangePassword: boolean): Promise<void> {
+  async function afterUnlock(
+    vaultKey: Buffer,
+    mustChangePassword: boolean,
+    viaRecovery = false
+  ): Promise<void> {
     if (mustChangePassword) {
       set({ vaultKey, busy: false, error: null, errorDetail: null, screen: 'forceChangePassword' });
       return;
@@ -88,7 +101,7 @@ export const useGuardStore = create<GuardState>((set, get) => {
         error: null,
         errorDetail: null,
         pendingRecoveryKey: key,
-        pendingRecoveryIsUpgrade: versionBefore === null,
+        pendingRecoveryReason: versionBefore === null ? 'upgrade' : viaRecovery ? 'used' : 'resume',
         screen: 'recoveryKey'
       });
       return;
@@ -104,7 +117,7 @@ export const useGuardStore = create<GuardState>((set, get) => {
     busy: false,
     vaultKey: null,
     pendingRecoveryKey: null,
-    pendingRecoveryIsUpgrade: false,
+    pendingRecoveryReason: 'setup',
     legacyRecovery: false,
 
     init: async () => {
@@ -133,7 +146,7 @@ export const useGuardStore = create<GuardState>((set, get) => {
           vaultKey,
           busy: false,
           pendingRecoveryKey: recoveryKey,
-          pendingRecoveryIsUpgrade: false,
+          pendingRecoveryReason: 'setup',
           screen: 'recoveryKey'
         });
       } catch (err) {
@@ -200,7 +213,9 @@ export const useGuardStore = create<GuardState>((set, get) => {
       set({ busy: true, error: null, errorDetail: null });
       try {
         await GuardController.rotatePassword(vk, newPassword);
-        await afterUnlock(vk, false);
+        // This screen is only reachable through a recovery unlock (or its
+        // interrupted continuation), so the old key has just been used.
+        await afterUnlock(vk, false, true);
       } catch (err) {
         set({ error: 'errGeneric', errorDetail: detail(err), busy: false });
       }
@@ -208,7 +223,7 @@ export const useGuardStore = create<GuardState>((set, get) => {
 
     confirmRecoveryKeySaved: async () => {
       await GuardController.acknowledgeRecoveryKey();
-      set({ pendingRecoveryKey: null, pendingRecoveryIsUpgrade: false, screen: 'vaultHome' });
+      set({ pendingRecoveryKey: null, pendingRecoveryReason: 'setup', screen: 'vaultHome' });
     },
 
     regenerateRecoveryKey: async () => {
@@ -217,7 +232,7 @@ export const useGuardStore = create<GuardState>((set, get) => {
       set({ busy: true });
       try {
         const key = await GuardController.issueRecoveryKey(vk);
-        set({ busy: false, pendingRecoveryKey: key, pendingRecoveryIsUpgrade: false, screen: 'recoveryKey' });
+        set({ busy: false, pendingRecoveryKey: key, pendingRecoveryReason: 'manual', screen: 'recoveryKey' });
       } catch (err) {
         set({ error: 'errGeneric', errorDetail: detail(err), busy: false });
       }

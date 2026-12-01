@@ -14,16 +14,27 @@ import { withAutoLockSuspended } from '../store/autoLock';
 export default function RecoveryKeyScreen() {
   const t = useT();
   const key = useGuardStore((s) => s.pendingRecoveryKey);
-  const isUpgrade = useGuardStore((s) => s.pendingRecoveryIsUpgrade);
+  const reason = useGuardStore((s) => s.pendingRecoveryReason);
   const confirm = useGuardStore((s) => s.confirmRecoveryKeySaved);
   const [understood, setUnderstood] = useState(false);
 
   if (!key) return null;
 
+  const note =
+    reason === 'upgrade'
+      ? t.recoveryKeyUpgradeNote
+      : reason === 'used'
+        ? t.recoveryKeyUsedNote
+        : reason === 'manual'
+          ? t.recoveryKeyManualNote
+          : reason === 'resume'
+            ? t.recoveryKeyResumeNote
+            : null;
+
   return (
     <ScrollView contentContainerStyle={[shared.scrollScreen, { justifyContent: 'center' }]}>
       <Text style={shared.title}>{t.recoveryKeyTitle}</Text>
-      {isUpgrade && <Text style={[shared.body, { color: colors.goldPrimary }]}>{t.recoveryKeyUpgradeNote}</Text>}
+      {note && <Text style={[shared.body, { color: colors.goldPrimary }]}>{note}</Text>}
       <Text style={shared.body}>{t.recoveryKeyBody}</Text>
 
       <View
