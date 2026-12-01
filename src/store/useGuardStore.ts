@@ -1,32 +1,61 @@
 import { create } from 'zustand';
 import * as GuardController from '../crypto/guardController';
+import * as BiometricGate from '../crypto/biometricGate';
+import * as SecureVaultStore from '../crypto/secureVaultStore';
+import { STRINGS, detectDeviceLang, type Lang, type Strings } from '../i18n/strings';
 
 export type AppScreen =
   | 'loading'
   | 'setup'
   | 'locked'
-  | 'masterRecovery'
+  | 'recovery'
   | 'forceChangePassword'
+  | 'recoveryKey'
   | 'vaultHome'
   | 'hiddenGallery'
   | 'settings';
 
+/** Error messages are stored as string KEYS so they re-render on language switch. */
+type ErrorKey = {
+  [K in keyof Strings]: Strings[K] extends string ? K : never;
+}[keyof Strings];
+
+const UNLOCKED_SCREENS: AppScreen[] = [
+  'vaultHome',
+  'settings',
+  'hiddenGallery',
+  'forceChangePassword',
+  'recoveryKey'
+];
+
+const MIN_PASSWORD_LENGTH = 8;
+
 interface GuardState {
   screen: AppScreen;
-  errorMessage: string | null;
-  /** True while a slow crypto operation (scrypt) is running — drives
-   *  loading indicators so a multi-second wait doesn't look like a freeze. */
+  lang: Lang;
+  error: ErrorKey | null;
+  errorDetail: string | null;
+  /** True while scrypt runs — drives loading indicators. */
   busy: boolean;
   /** Held ONLY while unlocked. Wiped on lock/background — never persisted. */
   vaultKey: Buffer | null;
+  /** Display-formatted recovery key, held only until the user confirms they saved it. */
+  pendingRecoveryKey: string | null;
+  /** True when the pending key replaces a legacy master password. */
+  pendingRecoveryIsUpgrade: boolean;
+  /** Recovery screen mode: legacy master password vs recovery key. */
+  legacyRecovery: boolean;
 
   init: () => Promise<void>;
-  completeSetup: (password: string, confirm: string, email: string) => Promise<boolean>;
+  setLang: (lang: Lang) => Promise<void>;
+  completeSetup: (password: string, confirm: string) => Promise<void>;
   unlock: (password: string) => Promise<void>;
-  unlockWithVaultKey: (vaultKey: Buffer) => void;
-  goToMasterRecovery: () => void;
-  unlockWithMasterPassword: (masterPassword: string) => Promise<void>;
-  completeForcedPasswordChange: (newPassword: string, confirm: string) => Promise<boolean>;
+  unlockWithBiometric: () => Promise<void>;
+  goToRecovery: () => Promise<void>;
+  unlockWithRecovery: (input: string) => Promise<void>;
+  completeForcedPasswordChange: (newPassword: string, confirm: string) => Promise<void>;
+  confirmRecoveryKeySaved: () => Promise<void>;
+  regenerateRecoveryKey: () => Promise<void>;
   openSettings: () => void;
   openHiddenGallery: () => void;
   backToVaultHome: () => void;
@@ -35,140 +64,187 @@ interface GuardState {
   clearError: () => void;
 }
 
-/** Turns any thrown value into a readable string — never leaves the UI
- *  with a silent, unexplained failure. */
-function describeError(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  return String(err);
+function detail(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }
 
-export const useGuardStore = create<GuardState>((set, get) => ({
-  screen: 'loading',
-  errorMessage: null,
-  busy: false,
-  vaultKey: null,
+export const useGuardStore = create<GuardState>((set, get) => {
+  /**
+   * Single post-unlock path for password, biometric and recovery unlocks:
+   * forced password change first, then make sure the vault has an
+   * acknowledged per-install recovery key (migrates legacy vaults).
+   */
+  async function afterUnlock(vaultKey: Buffer, mustChangePassword: boolean): Promise<void> {
+    if (mustChangePassword) {
+      set({ vaultKey, busy: false, error: null, errorDetail: null, screen: 'forceChangePassword' });
+      return;
+    }
+    const versionBefore = await SecureVaultStore.getRecoveryVersion();
+    const key = await GuardController.recoveryKeyToIssue(vaultKey);
+    if (key) {
+      set({
+        vaultKey,
+        busy: false,
+        error: null,
+        errorDetail: null,
+        pendingRecoveryKey: key,
+        pendingRecoveryIsUpgrade: versionBefore === null,
+        screen: 'recoveryKey'
+      });
+      return;
+    }
+    set({ vaultKey, busy: false, error: null, errorDetail: null, screen: 'vaultHome' });
+  }
 
-  init: async () => {
-    try {
-      const setUp = await GuardController.isSetUp();
-      set({ screen: setUp ? 'locked' : 'setup' });
-    } catch (err) {
-      set({ screen: 'setup', errorMessage: describeError(err) });
-    }
-  },
+  return {
+    screen: 'loading',
+    lang: 'en',
+    error: null,
+    errorDetail: null,
+    busy: false,
+    vaultKey: null,
+    pendingRecoveryKey: null,
+    pendingRecoveryIsUpgrade: false,
+    legacyRecovery: false,
 
-  completeSetup: async (password, confirm, email) => {
-    if (password !== confirm) {
-      set({ errorMessage: "Passwords don't match" });
-      return false;
-    }
-    if (password.length < 8) {
-      set({ errorMessage: 'Use at least 8 characters' });
-      return false;
-    }
-    if (!email.includes('@')) {
-      set({ errorMessage: 'Enter a valid email for recovery' });
-      return false;
-    }
-    set({ busy: true, errorMessage: null });
-    try {
-      await GuardController.setupVault(password, email.trim());
-      set({ errorMessage: null, screen: 'locked', busy: false });
-      return true;
-    } catch (err) {
-      // Previously this threw silently — the screen just never advanced
-      // with no feedback at all. Every path below now surfaces something.
-      set({ errorMessage: `Setup failed: ${describeError(err)}`, busy: false });
-      return false;
-    }
-  },
+    init: async () => {
+      try {
+        const stored = await SecureVaultStore.getLanguage();
+        const lang: Lang = stored === 'bn' || stored === 'en' ? stored : detectDeviceLang();
+        const setUp = await GuardController.isSetUp();
+        set({ lang, screen: setUp ? 'locked' : 'setup' });
+      } catch (err) {
+        set({ screen: 'setup', error: 'errGeneric', errorDetail: detail(err) });
+      }
+    },
 
-  unlock: async (password) => {
-    set({ busy: true, errorMessage: null });
-    try {
-      const result = await GuardController.unlockWithPassword(password);
-      if (result.type === 'success') {
+    setLang: async (lang) => {
+      set({ lang });
+      await SecureVaultStore.setLanguage(lang);
+    },
+
+    completeSetup: async (password, confirm) => {
+      if (password !== confirm) return set({ error: 'errPasswordsDontMatch', errorDetail: null });
+      if (password.length < MIN_PASSWORD_LENGTH) return set({ error: 'errPasswordTooShort', errorDetail: null });
+      set({ busy: true, error: null, errorDetail: null });
+      try {
+        const { vaultKey, recoveryKey } = await GuardController.setupVault(password);
         set({
-          vaultKey: result.vaultKey,
-          errorMessage: null,
+          vaultKey,
           busy: false,
-          screen: result.mustChangePassword ? 'forceChangePassword' : 'vaultHome'
+          pendingRecoveryKey: recoveryKey,
+          pendingRecoveryIsUpgrade: false,
+          screen: 'recoveryKey'
         });
-      } else if (result.type === 'wrongCredential') {
-        set({ errorMessage: 'Incorrect password', busy: false });
-      } else {
-        set({ screen: 'setup', busy: false });
+      } catch (err) {
+        set({ error: 'errSetupFailed', errorDetail: detail(err), busy: false });
       }
-    } catch (err) {
-      set({ errorMessage: describeError(err), busy: false });
-    }
-  },
+    },
 
-  unlockWithVaultKey: (vaultKey) => {
-    set({ vaultKey, screen: 'vaultHome' });
-  },
-
-  goToMasterRecovery: () => set({ errorMessage: null, screen: 'masterRecovery' }),
-
-  unlockWithMasterPassword: async (masterPassword) => {
-    set({ busy: true, errorMessage: null });
-    try {
-      const result = await GuardController.unlockWithMasterPassword(masterPassword);
-      if (result.type === 'success') {
-        set({ vaultKey: result.vaultKey, errorMessage: null, busy: false, screen: 'forceChangePassword' });
-      } else if (result.type === 'wrongCredential') {
-        set({ errorMessage: 'That master password is incorrect', busy: false });
-      } else {
-        set({ screen: 'setup', busy: false });
+    unlock: async (password) => {
+      set({ busy: true, error: null, errorDetail: null });
+      try {
+        const result = await GuardController.unlockWithPassword(password);
+        if (result.type === 'success') {
+          await afterUnlock(result.vaultKey, result.mustChangePassword);
+        } else if (result.type === 'wrongCredential') {
+          set({ error: 'errIncorrectPassword', busy: false });
+        } else {
+          set({ screen: 'setup', busy: false });
+        }
+      } catch (err) {
+        set({ error: 'errGeneric', errorDetail: detail(err), busy: false });
       }
-    } catch (err) {
-      set({ errorMessage: describeError(err), busy: false });
-    }
-  },
+    },
 
-  completeForcedPasswordChange: async (newPassword, confirm) => {
-    if (newPassword !== confirm) {
-      set({ errorMessage: "Passwords don't match" });
-      return false;
-    }
-    if (newPassword.length < 8) {
-      set({ errorMessage: 'Use at least 8 characters' });
-      return false;
-    }
-    const vk = get().vaultKey;
-    if (!vk) {
-      set({ errorMessage: 'Session expired — please unlock again', screen: 'locked' });
-      return false;
-    }
-    set({ busy: true, errorMessage: null });
-    try {
-      await GuardController.rotatePassword(vk, newPassword);
-      set({ errorMessage: null, screen: 'vaultHome', busy: false });
-      return true;
-    } catch (err) {
-      set({ errorMessage: describeError(err), busy: false });
-      return false;
-    }
-  },
+    unlockWithBiometric: async () => {
+      const vk = await BiometricGate.unlockWithBiometric(STRINGS[get().lang].biometricPromptUnlock);
+      if (!vk) return;
+      set({ busy: true });
+      try {
+        const forced = await GuardController.isPasswordChangeForced();
+        await afterUnlock(vk, forced);
+      } catch (err) {
+        set({ error: 'errGeneric', errorDetail: detail(err), busy: false });
+      }
+    },
 
-  openSettings: () => set({ screen: 'settings' }),
-  openHiddenGallery: () => set({ screen: 'hiddenGallery' }),
-  backToVaultHome: () => set({ screen: 'vaultHome' }),
-  cancelRecovery: () => set({ errorMessage: null, screen: 'locked' }),
+    goToRecovery: async () => {
+      const version = await SecureVaultStore.getRecoveryVersion();
+      set({ error: null, errorDetail: null, legacyRecovery: version === null, screen: 'recovery' });
+    },
 
-  lockAndClearSession: () => {
-    const { screen, vaultKey } = get();
-    vaultKey?.fill(0);
-    const wasUnlockedArea =
-      screen === 'vaultHome' ||
-      screen === 'settings' ||
-      screen === 'hiddenGallery' ||
-      screen === 'forceChangePassword';
-    set({
-      vaultKey: null,
-      screen: wasUnlockedArea ? 'locked' : screen
-    });
-  },
+    unlockWithRecovery: async (input) => {
+      set({ busy: true, error: null, errorDetail: null });
+      try {
+        const result = await GuardController.unlockWithRecoveryInput(input);
+        if (result.type === 'success') {
+          await afterUnlock(result.vaultKey, true);
+        } else if (result.type === 'invalidFormat') {
+          set({ error: 'errRecoveryFormat', busy: false });
+        } else if (result.type === 'wrongCredential') {
+          set({ error: 'errIncorrectRecovery', busy: false });
+        } else {
+          set({ screen: 'setup', busy: false });
+        }
+      } catch (err) {
+        set({ error: 'errGeneric', errorDetail: detail(err), busy: false });
+      }
+    },
 
-  clearError: () => set({ errorMessage: null })
-}));
+    completeForcedPasswordChange: async (newPassword, confirm) => {
+      if (newPassword !== confirm) return set({ error: 'errPasswordsDontMatch', errorDetail: null });
+      if (newPassword.length < MIN_PASSWORD_LENGTH) return set({ error: 'errPasswordTooShort', errorDetail: null });
+      const vk = get().vaultKey;
+      if (!vk) return set({ error: 'errSessionExpired', screen: 'locked' });
+      set({ busy: true, error: null, errorDetail: null });
+      try {
+        await GuardController.rotatePassword(vk, newPassword);
+        await afterUnlock(vk, false);
+      } catch (err) {
+        set({ error: 'errGeneric', errorDetail: detail(err), busy: false });
+      }
+    },
+
+    confirmRecoveryKeySaved: async () => {
+      await GuardController.acknowledgeRecoveryKey();
+      set({ pendingRecoveryKey: null, pendingRecoveryIsUpgrade: false, screen: 'vaultHome' });
+    },
+
+    regenerateRecoveryKey: async () => {
+      const vk = get().vaultKey;
+      if (!vk) return set({ error: 'errSessionExpired', screen: 'locked' });
+      set({ busy: true });
+      try {
+        const key = await GuardController.issueRecoveryKey(vk);
+        set({ busy: false, pendingRecoveryKey: key, pendingRecoveryIsUpgrade: false, screen: 'recoveryKey' });
+      } catch (err) {
+        set({ error: 'errGeneric', errorDetail: detail(err), busy: false });
+      }
+    },
+
+    openSettings: () => set({ screen: 'settings', error: null, errorDetail: null }),
+    openHiddenGallery: () => set({ screen: 'hiddenGallery', error: null, errorDetail: null }),
+    backToVaultHome: () => set({ screen: 'vaultHome', error: null, errorDetail: null }),
+    cancelRecovery: () => set({ error: null, errorDetail: null, screen: 'locked' }),
+
+    lockAndClearSession: () => {
+      const { screen, vaultKey } = get();
+      vaultKey?.fill(0);
+      set({
+        vaultKey: null,
+        pendingRecoveryKey: null,
+        busy: false,
+        screen: UNLOCKED_SCREENS.includes(screen) ? 'locked' : screen
+      });
+    },
+
+    clearError: () => set({ error: null, errorDetail: null })
+  };
+});
+
+/** Current language's strings. */
+export function useT(): Strings {
+  const lang = useGuardStore((s) => s.lang);
+  return STRINGS[lang];
+}

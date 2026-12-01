@@ -1,57 +1,93 @@
-import 'dotenv/config';
-import type { ExpoConfig, ConfigContext } from 'expo/config';
+import type { ConfigContext, ExpoConfig } from 'expo/config';
 
-// The master password is NEVER a string literal here — it's read from an
-// environment variable that only exists either in your local .env (which
-// is gitignored, see .env.example) or as an EAS Secret injected during a
-// cloud build. Neither path puts it in source control.
-const masterPassword = process.env.NAVIGUARD_MASTER_PASSWORD ?? 'change-me-before-building';
+/**
+ * NaviGuard — Expo SDK 55 (React Native 0.83, New Architecture only).
+ *
+ * New Architecture: SDK 55 removed the `newArchEnabled` flag — the New
+ * Architecture is always on and cannot be disabled. Do NOT re-add
+ * `newArchEnabled` here or in android/gradle.properties.
+ *
+ * No secrets live in this file. The old build-time master password
+ * (`extra.masterPassword`) is gone: it was embedded in every APK's
+ * manifest and readable by anyone. Recovery is now a per-install
+ * recovery key generated on the device (src/crypto/recoveryKey.ts).
+ *
+ * APP_VARIANT is set per build profile in eas.json. Release variants
+ * (preview/production) strip INTERNET: the app never touches the network,
+ * and a dev-client build needs INTERNET to reach Metro.
+ */
+const APP_VARIANT = process.env.APP_VARIANT ?? 'development';
+const IS_RELEASE = APP_VARIANT === 'production' || APP_VARIANT === 'preview';
+
+// Pulled in by libraries but never used by NaviGuard (all file access is
+// via the Storage Access Framework picker, which needs no permission).
+// READ_MEDIA_IMAGES in particular triggers Play's Photo & Video
+// Permissions declaration — blocking it avoids that review entirely.
+const BLOCKED_PERMISSIONS = [
+  'android.permission.READ_EXTERNAL_STORAGE',
+  'android.permission.WRITE_EXTERNAL_STORAGE',
+  'android.permission.READ_MEDIA_IMAGES',
+  'android.permission.READ_MEDIA_VIDEO',
+  'android.permission.READ_MEDIA_AUDIO',
+  'android.permission.READ_MEDIA_VISUAL_USER_SELECTED',
+  'android.permission.MANAGE_EXTERNAL_STORAGE',
+  'android.permission.DETECT_SCREEN_CAPTURE',
+  'android.permission.SYSTEM_ALERT_WINDOW',
+  'android.permission.RECORD_AUDIO',
+  'android.permission.VIBRATE',
+  ...(IS_RELEASE ? ['android.permission.INTERNET'] : [])
+];
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'NaviGuard',
   slug: 'naviguard',
-  owner: 'najmulcodes',
-  version: '1.0.0',
+  owner: 'najmulhasandev',
+  version: '1.1.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'dark',
-  splash: {
-    image: './assets/splash.png',
-    resizeMode: 'contain',
-    backgroundColor: '#0A1628'
-  },
-  assetBundlePatterns: ['**/*'],
-  newArchEnabled: false,
   android: {
     package: 'com.navicore.naviguard',
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
       backgroundColor: '#0A1628'
     },
-    // Deliberately empty — SAF folder access via expo-file-system needs
-    // no manifest permission (the user grants access per-folder through
-    // the system picker), and we don't need anything else.
-    permissions: []
+    // SecureStore entries are Keystore-encrypted and can't be decrypted
+    // on another device; a cloud restore would bring back undecryptable
+    // vault slots. Never back up.
+    allowBackup: false,
+    permissions: ['android.permission.USE_BIOMETRIC'],
+    blockedPermissions: BLOCKED_PERMISSIONS
   },
-  // expo-screen-capture and react-native-quick-crypto were removed from
-  // this list — neither package ships a config plugin for the versions
-  // pinned in package.json (expo-screen-capture@6.0.1,
-  // react-native-quick-crypto@0.7.2). Listing them here made Expo's
-  // config-plugin resolver fall back to require()-ing their main JS
-  // entry as if it were a plugin function, which is what caused the
-  // "does not contain a valid config plugin" / "Unexpected token 'typeof'"
-  // failures. Neither needs any native config: expo-screen-capture is a
-  // pure JS API (call ScreenCapture.preventScreenCaptureAsync() directly),
-  // and react-native-quick-crypto's only requirement is New Architecture,
-  // already satisfied by newArchEnabled: true below.
   plugins: [
-    'expo-secure-store',
-    'expo-local-authentication'
+    [
+      'expo-splash-screen',
+      {
+        image: './assets/splash.png',
+        imageWidth: 200,
+        resizeMode: 'contain',
+        backgroundColor: '#0A1628'
+      }
+    ],
+    ['expo-secure-store', { configureAndroidBackup: true }],
+    'expo-local-authentication',
+    [
+      'expo-build-properties',
+      {
+        android: {
+          // Explicit, so a future SDK bump can't silently change them.
+          compileSdkVersion: 36,
+          targetSdkVersion: 36
+        }
+      }
+    ]
   ],
   extra: {
-    masterPassword,
+    appVariant: APP_VARIANT,
+    privacyPolicyUrl: 'https://navicore.co/privacy/naviguard',
     eas: {
+      // Re-link after `eas init` under najmulhasandev — see docs/PLAY_SUBMISSION.md step 2.
       projectId: '42ac7d21-2b09-4bda-b32f-74d2ee300190'
     }
   }

@@ -8,5 +8,7 @@ export const colors = {
   textPrimary: '#F5F4F0',
   textSecondary: '#A9B4C4',
   danger: '#E8394B',
-  success: '#00C977'
+  success: '#00C977',
+  placeholder: '#4E6480',
+  divider: '#1E2E42'
 };

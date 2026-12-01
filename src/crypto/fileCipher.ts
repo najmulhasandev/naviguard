@@ -1,6 +1,7 @@
 import { gcm } from '@noble/ciphers/aes.js';
 import { randomBytes } from './randomBytes';
-import * as FileSystem from 'expo-file-system';
+// SDK 54+ moved the StorageAccessFramework API to the legacy entry point.
+import * as FileSystem from 'expo-file-system/legacy';
 
 const { StorageAccessFramework } = FileSystem;
 

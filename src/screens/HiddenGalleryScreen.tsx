@@ -12,7 +12,8 @@ import {
 } from 'react-native';
 import { colors } from '../theme/colors';
 import { shared } from '../theme/styles';
-import { useGuardStore } from '../store/useGuardStore';
+import { useGuardStore, useT } from '../store/useGuardStore';
+import { Header } from '../components/common';
 import * as VaultFolderManager from '../vault/vaultFolderManager';
 import type { VaultFile, VaultProgress } from '../vault/vaultFolderManager';
 import * as FolderShortcuts from '../vault/folderShortcuts';
@@ -39,10 +40,12 @@ function GalleryThumbnail({
   file,
   vaultKey,
   selected,
+  failedLabel,
   onPressLocked,
   onToggleSelect
 }: {
   file: VaultFile;
+  failedLabel: string;
   vaultKey: Buffer;
   selected: boolean;
   onPressLocked: (dataUri: string) => void;
@@ -65,7 +68,7 @@ function GalleryThumbnail({
     return () => {
       cancelled = true;
     };
-  }, [file.uri, file.isLocked]);
+  }, [file.uri, file.isLocked, file.displayName, vaultKey]);
 
   if (!file.isLocked) {
     // Unlocked photo — plain selectable placeholder, no decrypt needed.
@@ -134,7 +137,7 @@ function GalleryThumbnail({
           }}
         >
           {failed ? (
-            <Text style={{ color: colors.danger, fontSize: 11 }}>Failed</Text>
+            <Text style={{ color: colors.danger, fontSize: 11 }}>{failedLabel}</Text>
           ) : (
             <ActivityIndicator color={colors.goldPrimary} size="small" />
           )}
@@ -145,6 +148,7 @@ function GalleryThumbnail({
 }
 
 export default function HiddenGalleryScreen() {
+  const t = useT();
   const vaultKey = useGuardStore((s) => s.vaultKey);
   const backToVaultHome = useGuardStore((s) => s.backToVaultHome);
 
@@ -169,9 +173,16 @@ export default function HiddenGalleryScreen() {
     setActiveFolder(uri);
     setSelected(new Set());
     setLoadingList(true);
-    const files = await VaultFolderManager.listFiles(uri);
-    setImages(files.filter((f) => f.isImage)); // BOTH locked and unlocked now
-    setLoadingList(false);
+    try {
+      const files = await VaultFolderManager.listFiles(uri);
+      setImages(files.filter((f) => f.isImage)); // both locked and unlocked
+    } catch (err) {
+      // Folder unplugged (USB) or SAF permission revoked.
+      setImages([]);
+      setProgressText(`${t.failed}: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setLoadingList(false);
+    }
   }
 
   async function addNewFolder() {
@@ -200,62 +211,47 @@ export default function HiddenGalleryScreen() {
   async function hideSelected() {
     if (!activeFolder || !vaultKey || selected.size === 0) return;
     const targets = images.filter((f) => selected.has(f.uri) && !f.isLocked);
-
-    // Surfacing this on-device now, not just in the PC terminal — if
-    // targets is empty here, NOTHING will be attempted at all, which
-    // looks identical to "silently failed" from the outside. This
-    // makes that distinction visible immediately.
     if (targets.length === 0) {
-      Alert.alert(
-        'Nothing to hide',
-        `${selected.size} file(s) were selected, but 0 matched the "unlocked" filter. This means the selection state and the actual file list have gotten out of sync — a bug, not a permissions issue.`
-      );
+      setSelected(new Set());
       return;
     }
 
     setBusy(true);
     const failures: { name: string; error: string }[] = [];
-    let succeeded = 0;
-    const gen: AsyncGenerator<VaultProgress> = VaultFolderManager.lockFiles(
-      activeFolder,
-      targets,
-      vaultKey
-    );
+    let processed = 0;
+    const gen: AsyncGenerator<VaultProgress> = VaultFolderManager.lockFiles(activeFolder, targets, vaultKey);
     for await (const result of gen) {
       if (result.type === 'progress') {
-        setProgressText(`Hiding ${result.current}/${result.total} — ${result.fileName}`);
+        setProgressText(t.hiding(result.current, result.total, result.fileName));
       } else if (result.type === 'failed') {
-        const errorText = String(result.error);
-        console.log('[NaviGuard DEBUG] lock failed for', result.fileName, errorText);
-        failures.push({ name: result.fileName, error: errorText });
+        failures.push({ name: result.fileName, error: result.error instanceof Error ? result.error.message : String(result.error) });
       } else if (result.type === 'done') {
-        succeeded = result.filesProcessed - failures.length;
+        processed = result.filesProcessed;
       }
     }
     setBusy(false);
     setSelected(new Set());
 
-    // Shown directly on-device — no need to also check the PC terminal.
+    const succeeded = processed - failures.length;
     if (failures.length > 0) {
-      const details = failures.map((f) => `• ${f.name}: ${f.error}`).join('\n');
       Alert.alert(
-        `${succeeded} hidden, ${failures.length} failed`,
-        details,
-        [{ text: 'OK' }]
+        t.hiddenPartial(succeeded, failures.length),
+        failures.map((f) => `• ${f.name}: ${f.error}`).join('\n'),
+        [{ text: t.ok }]
       );
-      setProgressText(`Failed: ${failures.map((f) => f.name).join(', ')}`);
+      setProgressText(t.failedFile(failures.map((f) => f.name).join(', ')));
     } else {
-      Alert.alert('Done', `${succeeded} photo(s) hidden successfully.`);
+      Alert.alert(t.done, t.hiddenOk(succeeded), [{ text: t.ok }]);
       setProgressText('');
     }
 
-    await openFolder(activeFolder); // refresh — hidden photos now show as locked thumbnails
+    await openFolder(activeFolder); // hidden photos now show as locked thumbnails
   }
 
   if (!vaultKey) {
     return (
       <View style={shared.screen}>
-        <Text style={shared.body}>Session expired — please unlock again.</Text>
+        <Text style={shared.body}>{t.errSessionExpired}</Text>
       </View>
     );
   }
@@ -263,48 +259,34 @@ export default function HiddenGalleryScreen() {
   const unlockedCount = images.filter((f) => !f.isLocked).length;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.navyBase, paddingTop: 56 }}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          paddingHorizontal: 20,
-          marginBottom: 16
+    <View style={{ flex: 1, backgroundColor: colors.navyBase }}>
+      <Header
+        title={t.hiddenGallery}
+        onBack={() => {
+          if (busy) return;
+          if (activeFolder) {
+            setActiveFolder(null);
+            setProgressText('');
+          } else {
+            backToVaultHome();
+          }
         }}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <TouchableOpacity
-            onPress={() => (activeFolder ? setActiveFolder(null) : backToVaultHome())}
-            style={{ marginRight: 16 }}
-          >
-            <Text style={{ color: colors.goldPrimary, fontSize: 22 }}>‹</Text>
-          </TouchableOpacity>
-          <Text style={{ color: colors.textPrimary, fontSize: 20, fontWeight: '700' }}>
-            Hidden Gallery
-          </Text>
-        </View>
-        {activeFolder && (
-          <TouchableOpacity onPress={() => openFolder(activeFolder)}>
-            <Text style={{ color: colors.goldPrimary }}>Refresh</Text>
-          </TouchableOpacity>
-        )}
-      </View>
+        right={
+          activeFolder ? (
+            <TouchableOpacity onPress={() => openFolder(activeFolder)} disabled={busy}>
+              <Text style={{ color: colors.goldPrimary }}>{t.refresh}</Text>
+            </TouchableOpacity>
+          ) : null
+        }
+      />
 
       {!activeFolder ? (
-        // --- Shortcut list ---
         <View style={{ paddingHorizontal: 20, flex: 1 }}>
-          <Text style={[shared.body, { textAlign: 'left', marginBottom: 16 }]}>
-            Pick a folder below, then select photos in it to hide. Hidden photos never show in
-            your regular Gallery app or file manager, and viewing them here never writes them
-            back to plain storage — decrypted only in memory, only while you're looking.
-          </Text>
+          <Text style={[shared.body, { textAlign: 'left', marginBottom: 16 }]}>{t.galleryIntro}</Text>
           <FlatList
             data={shortcuts}
             keyExtractor={(s) => s.id}
-            ListEmptyComponent={
-              <Text style={shared.body}>No folders added yet. Add one below.</Text>
-            }
+            ListEmptyComponent={<Text style={shared.body}>{t.noFolders}</Text>}
             renderItem={({ item }) => (
               <View
                 style={{
@@ -313,20 +295,20 @@ export default function HiddenGalleryScreen() {
                   justifyContent: 'space-between',
                   paddingVertical: 14,
                   borderBottomWidth: 1,
-                  borderBottomColor: '#1E2E42'
+                  borderBottomColor: colors.divider
                 }}
               >
                 <TouchableOpacity style={{ flex: 1 }} onPress={() => openFolder(item.uri)}>
                   <Text style={{ color: colors.textPrimary, fontSize: 15 }}>📁 {item.label}</Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => removeShortcut(item.id)}>
-                  <Text style={{ color: colors.danger, fontSize: 13 }}>Remove</Text>
+                <TouchableOpacity onPress={() => removeShortcut(item.id)} hitSlop={8}>
+                  <Text style={{ color: colors.danger, fontSize: 13 }}>{t.remove}</Text>
                 </TouchableOpacity>
               </View>
             )}
           />
-          <TouchableOpacity style={shared.primaryButton} onPress={addNewFolder}>
-            <Text style={shared.primaryButtonText}>+ Add Folder</Text>
+          <TouchableOpacity style={[shared.primaryButton, { marginBottom: 16 }]} onPress={addNewFolder}>
+            <Text style={shared.primaryButtonText}>{t.addFolder}</Text>
           </TouchableOpacity>
         </View>
       ) : loadingList ? (
@@ -335,24 +317,17 @@ export default function HiddenGalleryScreen() {
         </View>
       ) : images.length === 0 ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 40 }}>
-          <Text style={[shared.body, { textAlign: 'center' }]}>
-            No photos found in this folder.
-          </Text>
+          <Text style={[shared.body, { textAlign: 'center' }]}>{t.noPhotos}</Text>
+          {progressText.length > 0 && <Text style={shared.errorText}>{progressText}</Text>}
         </View>
       ) : (
         <>
           <Text style={{ color: colors.textSecondary, fontSize: 12, marginHorizontal: 20, marginBottom: 8 }}>
-            🔒 already hidden · 🔓 tap to select, then Hide
+            {t.galleryLegend}
           </Text>
 
           {progressText.length > 0 && (
-            <Text
-              style={{
-                color: progressText.startsWith('Failed') ? colors.danger : colors.textSecondary,
-                marginHorizontal: 20,
-                marginBottom: 8
-              }}
-            >
+            <Text style={{ color: busy ? colors.textSecondary : colors.danger, marginHorizontal: 20, marginBottom: 8 }}>
               {progressText}
             </Text>
           )}
@@ -367,6 +342,7 @@ export default function HiddenGalleryScreen() {
                 file={item}
                 vaultKey={vaultKey}
                 selected={selected.has(item.uri)}
+                failedLabel={t.failed}
                 onPressLocked={setViewerUri}
                 onToggleSelect={toggleSelect}
               />
@@ -375,31 +351,31 @@ export default function HiddenGalleryScreen() {
 
           {unlockedCount > 0 && (
             <TouchableOpacity
-              style={[shared.primaryButton, { marginHorizontal: 20, marginVertical: 12 }, (busy || selected.size === 0) && { opacity: 0.6 }]}
+              style={[
+                shared.primaryButton,
+                { marginHorizontal: 20, marginVertical: 12 },
+                (busy || selected.size === 0) && { opacity: 0.6 }
+              ]}
               disabled={busy || selected.size === 0}
               onPress={hideSelected}
             >
-              <Text style={shared.primaryButtonText}>
-                🔒 Hide{selected.size > 0 ? ` (${selected.size})` : ''}
-              </Text>
+              {busy ? (
+                <ActivityIndicator color={colors.navyDeep} />
+              ) : (
+                <Text style={shared.primaryButtonText}>{selected.size > 0 ? t.hideN(selected.size) : t.hide}</Text>
+              )}
             </TouchableOpacity>
           )}
         </>
       )}
 
       {/* Full-screen viewer for already-hidden photos */}
-      <Modal visible={!!viewerUri} transparent animationType="fade">
+      <Modal visible={!!viewerUri} transparent animationType="fade" onRequestClose={() => setViewerUri(null)}>
         <Pressable
           style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.95)', alignItems: 'center', justifyContent: 'center' }}
           onPress={() => setViewerUri(null)}
         >
-          {viewerUri && (
-            <Image
-              source={{ uri: viewerUri }}
-              style={{ width: '100%', height: '80%' }}
-              resizeMode="contain"
-            />
-          )}
+          {viewerUri && <Image source={{ uri: viewerUri }} style={{ width: '100%', height: '80%' }} resizeMode="contain" />}
         </Pressable>
       </Modal>
     </View>
