@@ -51,7 +51,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     package: 'com.navicore.naviguard',
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
-      backgroundColor: '#0A1628'
+      backgroundColor: '#0E203A'
     },
     // SecureStore entries are Keystore-encrypted and can't be decrypted
     // on another device; a cloud restore would bring back undecryptable
@@ -64,10 +64,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-splash-screen',
       {
-        image: './assets/splash.png',
-        imageWidth: 200,
+        image: './assets/splash-icon.png',
+        imageWidth: 220,
         resizeMode: 'contain',
-        backgroundColor: '#0A1628'
+        backgroundColor: '#010A1E'
       }
     ],
     ['expo-secure-store', { configureAndroidBackup: true }],
