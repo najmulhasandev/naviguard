@@ -109,6 +109,43 @@ const en = {
   hiddenPartial: (ok: number, failed: number) => `${ok} hidden, ${failed} failed`,
   ok: 'OK',
 
+  // Explorer
+  filesTab: 'Files',
+  vaultTab: 'Vault',
+  yourFolders: 'Your folders',
+  placesIntro: 'Add a USB drive or a phone folder. NaviGuard remembers it so you can come back to it.',
+  noPlaces: 'No folders yet.',
+  emptyFolder: 'This folder is empty.',
+  tapHint: 'Tap to open · long-press to select',
+  itemsSelected: (n: number) => `${n} selected`,
+  clearSelection: 'Clear',
+  lockAction: '🔒 Lock',
+  unlockAction: '🔓 Unlock',
+  moveToVault: 'Move to Vault',
+  copyToVault: 'Copy to Vault',
+  working: (i: number, n: number, name: string, pct: number) => `${i}/${n} · ${pct}% · ${name}`,
+  foldersSkipped: 'Folders are skipped — open a folder to act on its files.',
+
+  // Private vault
+  vaultTitle: 'Private Vault',
+  vaultIntro:
+    'Files here are encrypted inside NaviGuard and invisible to every other app. Uninstalling NaviGuard deletes them — export anything you want to keep first.',
+  vaultEmpty: 'Your vault is empty. Open a folder in Files, select items and tap "Move to Vault".',
+  exportSelected: 'Export',
+  deleteSelected: 'Delete',
+  deleteConfirmTitle: 'Delete permanently?',
+  deleteConfirmBody: (n: number) => `${n} item(s) will be deleted from the vault. This cannot be undone.`,
+  cancel: 'Cancel',
+
+  // Viewer
+  close: 'Close',
+  decrypting: (pct: number) => `Decrypting… ${pct}%`,
+  errTooLargeToPreview: 'Too large to preview here — export or unlock it instead.',
+  errNoAppToOpen: 'No app on this phone can open this file',
+  openExternalWarning:
+    'This file type opens in another app. NaviGuard decrypts a temporary copy, the other app can read it while it is open, and the copy is deleted when you come back.',
+  openWithApp: 'Open with…',
+
   // Settings
   biometricUnlock: 'Biometric unlock',
   enabled: 'Enabled',
@@ -224,6 +261,40 @@ const bn: Strings = {
   hiddenOk: (n: number) => `${n}টি ছবি লুকানো হয়েছে।`,
   hiddenPartial: (ok: number, failed: number) => `${ok}টি লুকানো হয়েছে, ${failed}টি ব্যর্থ`,
   ok: 'ঠিক আছে',
+
+  filesTab: 'ফাইল',
+  vaultTab: 'ভল্ট',
+  yourFolders: 'আপনার ফোল্ডার',
+  placesIntro: 'একটি USB ড্রাইভ বা ফোনের ফোল্ডার যোগ করুন। NaviGuard এটি মনে রাখবে, যাতে আবার সহজে খুলতে পারেন।',
+  noPlaces: 'এখনো কোনো ফোল্ডার নেই।',
+  emptyFolder: 'এই ফোল্ডারটি খালি।',
+  tapHint: 'খুলতে ট্যাপ করুন · বাছতে লং-প্রেস করুন',
+  itemsSelected: (n: number) => `${n}টি নির্বাচিত`,
+  clearSelection: 'বাতিল',
+  lockAction: '🔒 লক',
+  unlockAction: '🔓 আনলক',
+  moveToVault: 'ভল্টে সরান',
+  copyToVault: 'ভল্টে কপি',
+  working: (i: number, n: number, name: string, pct: number) => `${i}/${n} · ${pct}% · ${name}`,
+  foldersSkipped: 'ফোল্ডার বাদ দেওয়া হয়েছে — ফোল্ডারের ফাইলে কাজ করতে ফোল্ডারটি খুলুন।',
+
+  vaultTitle: 'প্রাইভেট ভল্ট',
+  vaultIntro:
+    'এখানকার ফাইল NaviGuard-এর ভেতরে এনক্রিপ্ট করা থাকে এবং অন্য কোনো অ্যাপ দেখতে পায় না। NaviGuard আনইনস্টল করলে এগুলো মুছে যাবে — রাখতে চাইলে আগে এক্সপোর্ট করুন।',
+  vaultEmpty: 'আপনার ভল্ট খালি। ফাইল ট্যাবে একটি ফোল্ডার খুলুন, ফাইল বাছুন এবং "ভল্টে সরান" চাপুন।',
+  exportSelected: 'এক্সপোর্ট',
+  deleteSelected: 'মুছুন',
+  deleteConfirmTitle: 'স্থায়ীভাবে মুছবেন?',
+  deleteConfirmBody: (n: number) => `${n}টি আইটেম ভল্ট থেকে মুছে যাবে। এটি আর ফেরানো যাবে না।`,
+  cancel: 'বাতিল',
+
+  close: 'বন্ধ',
+  decrypting: (pct: number) => `ডিক্রিপ্ট হচ্ছে… ${pct}%`,
+  errTooLargeToPreview: 'এখানে দেখানোর জন্য অনেক বড় — এক্সপোর্ট বা আনলক করুন।',
+  errNoAppToOpen: 'এই ফোনে এমন কোনো অ্যাপ নেই যা এই ফাইল খুলতে পারে',
+  openExternalWarning:
+    'এই ধরনের ফাইল অন্য অ্যাপে খোলে। NaviGuard একটি অস্থায়ী কপি ডিক্রিপ্ট করে, খোলা থাকা অবস্থায় অন্য অ্যাপটি তা পড়তে পারে, এবং আপনি ফিরে এলে কপিটি মুছে যায়।',
+  openWithApp: 'অ্যাপ দিয়ে খুলুন…',
 
   biometricUnlock: 'বায়োমেট্রিক আনলক',
   enabled: 'চালু',

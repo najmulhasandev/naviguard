@@ -1,46 +1,141 @@
-import React, { useState } from 'react';
-import { FlatList, Text, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { BackHandler, FlatList, Text, TouchableOpacity, View } from 'react-native';
 import { shared } from '../theme/styles';
 import { colors } from '../theme/colors';
 import { useGuardStore, useT } from '../store/useGuardStore';
 import * as VaultFolderManager from '../vault/vaultFolderManager';
-import type { VaultFile } from '../vault/vaultFolderManager';
+import type { ExplorerEntry, VaultProgress } from '../vault/vaultFolderManager';
+import { getShortcuts, removeShortcut, saveShortcut, type FolderShortcut } from '../vault/folderShortcuts';
+import { importIntoVault } from '../vault/privateVault';
+import { originalName } from '../vault/fileTypes';
 import { Header, PrimaryButton } from '../components/common';
+import FileViewer, { type ViewTarget } from '../components/FileViewer';
 
+interface Crumb {
+  uri: string;
+  name: string;
+}
+
+function TopTabs({ active }: { active: 'files' | 'vault' }) {
+  const t = useT();
+  const openHome = useGuardStore((s) => s.backToVaultHome);
+  const openVault = useGuardStore((s) => s.openPrivateVault);
+  const tab = (key: 'files' | 'vault', label: string, onPress: () => void) => (
+    <TouchableOpacity
+      onPress={onPress}
+      style={{
+        flex: 1,
+        paddingVertical: 10,
+        borderBottomWidth: 2,
+        borderBottomColor: active === key ? colors.goldPrimary : 'transparent'
+      }}
+    >
+      <Text style={{ textAlign: 'center', color: active === key ? colors.goldPrimary : colors.textSecondary, fontWeight: '600' }}>
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+  return (
+    <View style={{ flexDirection: 'row', marginHorizontal: 20, marginBottom: 8 }}>
+      {tab('files', t.filesTab, openHome)}
+      {tab('vault', t.vaultTab, openVault)}
+    </View>
+  );
+}
+export { TopTabs };
+
+export function HomeHeader() {
+  const t = useT();
+  const openSettings = useGuardStore((s) => s.openSettings);
+  const openHiddenGallery = useGuardStore((s) => s.openHiddenGallery);
+  return (
+    <Header
+      title={t.appName}
+      right={
+        <View style={{ flexDirection: 'row', gap: 18 }}>
+          <TouchableOpacity onPress={openHiddenGallery} hitSlop={8}>
+            <Text style={{ color: colors.goldPrimary, fontSize: 15 }}>{t.gallery}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={openSettings} hitSlop={8}>
+            <Text style={{ color: colors.goldPrimary, fontSize: 15 }}>{t.settings}</Text>
+          </TouchableOpacity>
+        </View>
+      }
+    />
+  );
+}
+
+/**
+ * Files explorer for USB-OTG drives and phone folders: browse subfolders,
+ * view files (decrypting locked ones), lock/unlock in place, and move or
+ * copy into the private vault.
+ */
 export default function VaultHomeScreen() {
   const t = useT();
   const vaultKey = useGuardStore((s) => s.vaultKey);
-  const openSettings = useGuardStore((s) => s.openSettings);
-  const openHiddenGallery = useGuardStore((s) => s.openHiddenGallery);
 
-  const [folderUri, setFolderUri] = useState<string | null>(null);
-  const [files, setFiles] = useState<VaultFile[]>([]);
+  const [places, setPlaces] = useState<FolderShortcut[]>([]);
+  const [path, setPath] = useState<Crumb[]>([]);
+  const [entries, setEntries] = useState<ExplorerEntry[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  const [statusText, setStatusText] = useState('');
+  const [status, setStatus] = useState('');
   const [statusIsError, setStatusIsError] = useState(false);
+  const [viewing, setViewing] = useState<ViewTarget | null>(null);
 
-  async function refresh(uri: string) {
+  const current = path[path.length - 1] ?? null;
+
+  useEffect(() => {
+    getShortcuts().then(setPlaces).catch(() => setPlaces([]));
+  }, []);
+
+  const refresh = useCallback((dir: Crumb | null) => {
+    setSelected(new Set());
+    if (!dir) {
+      setEntries([]);
+      return;
+    }
     try {
-      setFiles(await VaultFolderManager.listFiles(uri));
+      setEntries(VaultFolderManager.listDirectory(dir.uri));
     } catch (err) {
+      setEntries([]);
       setStatusIsError(true);
-      setStatusText(err instanceof Error ? err.message : String(err));
-      setFiles([]);
+      setStatus(err instanceof Error ? err.message : String(err));
     }
-    setSelected(new Set()); // a fresh listing invalidates the selection
-  }
+  }, []);
 
-  async function choosePress() {
+  useEffect(() => {
+    refresh(current);
+  }, [current, refresh]);
+
+  // Hardware back walks up the folder tree before leaving the screen.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (busy) return true;
+      if (selected.size > 0) {
+        setSelected(new Set());
+        return true;
+      }
+      if (path.length > 0) {
+        setPath((p) => p.slice(0, -1));
+        setStatus('');
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [busy, selected, path]);
+
+  async function addPlace() {
     const uri = await VaultFolderManager.pickFolder();
-    if (uri) {
-      setFolderUri(uri);
-      setStatusText('');
-      await refresh(uri);
-    }
+    if (!uri) return;
+    const label = VaultFolderManager.folderLabel(uri);
+    setPlaces(await saveShortcut(label, uri));
+    setStatus('');
+    setPath([{ uri, name: label }]);
   }
 
-  function toggleSelect(uri: string) {
+  function toggle(uri: string) {
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(uri)) next.delete(uri);
@@ -49,153 +144,218 @@ export default function VaultHomeScreen() {
     });
   }
 
-  async function runOp(
-    op: (uri: string, key: Buffer) => AsyncGenerator<VaultFolderManager.VaultProgress>
-  ) {
-    if (!folderUri || !vaultKey) return;
-    setBusy(true);
-    setStatusIsError(false);
-    const failedNames: string[] = [];
-    let total = 0;
-    for await (const result of op(folderUri, vaultKey)) {
-      if (result.type === 'progress') {
-        setStatusText(`${result.current}/${result.total} — ${result.fileName}`);
-      } else if (result.type === 'failed') {
-        failedNames.push(result.fileName);
-      } else if (result.type === 'done') {
-        total = result.filesProcessed;
-      }
+  function onPressEntry(e: ExplorerEntry) {
+    if (busy) return;
+    if (selected.size > 0) {
+      if (!e.isDirectory) toggle(e.uri);
+      return;
     }
-    setBusy(false);
-    if (failedNames.length > 0) {
-      setStatusIsError(true);
-      setStatusText(`${t.opSummary(total - failedNames.length, failedNames.length)}\n${t.failedFile(failedNames.join(', '))}`);
-    } else {
-      setStatusText('');
+    if (e.isDirectory) {
+      setStatus('');
+      setPath((p) => [...p, { uri: e.uri, name: e.name }]);
+      return;
     }
-    await refresh(folderUri);
+    setViewing({ uri: e.uri, name: e.name, encrypted: e.isLocked });
   }
 
-  const runLock = () => {
-    const targets =
-      selected.size > 0 ? files.filter((f) => selected.has(f.uri) && !f.isLocked) : files.filter((f) => !f.isLocked);
-    return runOp((uri, key) => VaultFolderManager.lockFiles(uri, targets, key));
-  };
+  const files = entries.filter((e) => !e.isDirectory);
+  const targets = selected.size > 0 ? files.filter((f) => selected.has(f.uri)) : files;
 
-  const runUnlock = () => {
-    const targets =
-      selected.size > 0 ? files.filter((f) => selected.has(f.uri) && f.isLocked) : files.filter((f) => f.isLocked);
-    return runOp((uri, key) => VaultFolderManager.unlockFiles(uri, targets, key));
-  };
+  async function runGenerator(gen: AsyncGenerator<VaultProgress>) {
+    setBusy(true);
+    setStatusIsError(false);
+    const failed: string[] = [];
+    let total = 0;
+    for await (const r of gen) {
+      if (r.type === 'progress') setStatus(t.working(r.current, r.total, r.fileName, 0));
+      else if (r.type === 'failed') failed.push(r.fileName);
+      else total = r.filesProcessed;
+    }
+    finish(total, failed);
+  }
+
+  function finish(total: number, failed: string[]) {
+    setBusy(false);
+    if (failed.length > 0) {
+      setStatusIsError(true);
+      setStatus(`${t.opSummary(total - failed.length, failed.length)}\n${t.failedFile(failed.join(', '))}`);
+    } else {
+      setStatus('');
+    }
+    refresh(current);
+  }
+
+  async function lockSel() {
+    if (!current || !vaultKey) return;
+    const list = targets.filter((f) => !f.isLocked).map((f) => ({ uri: f.uri, displayName: f.name }));
+    await runGenerator(VaultFolderManager.lockFiles(current.uri, list, vaultKey));
+  }
+
+  async function unlockSel() {
+    if (!current || !vaultKey) return;
+    const list = targets.filter((f) => f.isLocked).map((f) => ({ uri: f.uri, displayName: f.name }));
+    await runGenerator(VaultFolderManager.unlockFiles(current.uri, list, vaultKey));
+  }
+
+  async function toVault(move: boolean) {
+    if (!vaultKey) return;
+    // Locked (.nvg) files are skipped: decrypt-then-reencrypt isn't supported here yet.
+    const list = targets.filter((f) => !f.isLocked);
+    setBusy(true);
+    setStatusIsError(false);
+    const failed: string[] = [];
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i];
+      try {
+        await importIntoVault(vaultKey, { uri: f.uri, name: f.name }, move, (d, tot) =>
+          setStatus(t.working(i + 1, list.length, f.name, tot ? Math.round((d / tot) * 100) : 0))
+        );
+      } catch {
+        failed.push(f.name);
+      }
+    }
+    finish(list.length, failed);
+  }
+
+  const anySelected = selected.size > 0;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.navyBase }}>
-      <Header
-        title={t.appName}
-        right={
-          <View style={{ flexDirection: 'row', gap: 20 }}>
-            <TouchableOpacity onPress={openHiddenGallery} disabled={busy} hitSlop={8}>
-              <Text style={{ color: colors.goldPrimary, fontSize: 15 }}>{t.gallery}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={openSettings} disabled={busy} hitSlop={8}>
-              <Text style={{ color: colors.goldPrimary, fontSize: 15 }}>{t.settings}</Text>
-            </TouchableOpacity>
-          </View>
-        }
-      />
+      <HomeHeader />
+      <TopTabs active="files" />
 
-      <View style={{ flex: 1, paddingHorizontal: 20 }}>
-        {!folderUri ? (
-          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-            <Text style={[shared.sectionTitle, { textAlign: 'center' }]}>{t.selectFolderTitle}</Text>
-            <Text style={shared.body}>{t.selectFolderNote}</Text>
-            <PrimaryButton label={t.chooseFolder} onPress={choosePress} style={{ alignSelf: 'stretch' }} />
-          </View>
-        ) : (
-          <>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-              <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '600' }}>{t.filesCount(files.length)}</Text>
-              <TouchableOpacity onPress={choosePress} disabled={busy}>
-                <Text style={{ color: colors.goldPrimary }}>{t.changeFolder}</Text>
-              </TouchableOpacity>
-            </View>
-
-            <Text style={{ color: colors.textSecondary, fontSize: 12, marginBottom: 8 }}>
-              {selected.size > 0 ? t.selectedHint(selected.size) : t.selectHint}
-            </Text>
-
-            {statusText.length > 0 && (
-              <Text style={{ color: statusIsError ? colors.danger : colors.textSecondary, marginBottom: 12 }}>
-                {statusText}
-              </Text>
-            )}
-
-            <FlatList
-              data={files}
-              keyExtractor={(item) => item.uri}
-              renderItem={({ item }) => {
-                const isSelected = selected.has(item.uri);
-                return (
-                  <TouchableOpacity
-                    onPress={() => toggleSelect(item.uri)}
-                    disabled={busy}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: isSelected }}
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      paddingVertical: 12,
-                      borderBottomWidth: 1,
-                      borderBottomColor: colors.divider,
-                      backgroundColor: isSelected ? colors.navyElevated : 'transparent',
-                      paddingHorizontal: isSelected ? 8 : 0,
-                      borderRadius: isSelected ? 8 : 0
-                    }}
-                  >
-                    <View
-                      style={{
-                        width: 20,
-                        height: 20,
-                        borderRadius: 4,
-                        borderWidth: 1.5,
-                        borderColor: isSelected ? colors.goldPrimary : colors.textSecondary,
-                        backgroundColor: isSelected ? colors.goldPrimary : 'transparent',
-                        marginRight: 12,
-                        alignItems: 'center',
-                        justifyContent: 'center'
-                      }}
-                    >
-                      {isSelected && <Text style={{ color: colors.navyDeep, fontSize: 12, fontWeight: '700' }}>✓</Text>}
-                    </View>
-                    <Text style={{ color: item.isLocked ? colors.goldPrimary : colors.textSecondary, marginRight: 10, fontSize: 16 }}>
-                      {item.isLocked ? '🔒' : '🔓'}
-                    </Text>
-                    <Text style={{ color: colors.textPrimary, fontSize: 15, flex: 1 }}>{item.displayName}</Text>
-                  </TouchableOpacity>
-                );
-              }}
-            />
-
-            <View style={{ flexDirection: 'row', gap: 12, marginVertical: 16 }}>
-              <PrimaryButton
-                label={selected.size > 0 ? t.lockN(selected.size) : t.lockAll}
-                busy={busy}
-                onPress={runLock}
-                style={{ flex: 1, marginTop: 0 }}
-              />
-              <TouchableOpacity
-                style={[shared.secondaryButton, { flex: 1, marginTop: 0 }, busy && { opacity: 0.6 }]}
-                disabled={busy}
-                onPress={runUnlock}
+      {!current ? (
+        <View style={{ flex: 1, paddingHorizontal: 20 }}>
+          <Text style={[shared.sectionTitle, { marginTop: 8 }]}>{t.yourFolders}</Text>
+          <Text style={{ color: colors.textSecondary, marginBottom: 12 }}>{t.placesIntro}</Text>
+          <FlatList
+            data={places}
+            keyExtractor={(p) => p.id}
+            ListEmptyComponent={<Text style={shared.body}>{t.noPlaces}</Text>}
+            renderItem={({ item }) => (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  paddingVertical: 14,
+                  borderBottomWidth: 1,
+                  borderBottomColor: colors.divider
+                }}
               >
-                <Text style={shared.secondaryButtonText}>
-                  {selected.size > 0 ? t.unlockN(selected.size) : t.unlockAll}
-                </Text>
-              </TouchableOpacity>
+                <TouchableOpacity style={{ flex: 1 }} onPress={() => setPath([{ uri: item.uri, name: item.label }])}>
+                  <Text style={{ color: colors.textPrimary, fontSize: 16 }}>📁 {item.label}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  hitSlop={8}
+                  onPress={async () => setPlaces(await removeShortcut(item.id))}
+                >
+                  <Text style={{ color: colors.danger }}>{t.remove}</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          />
+          <PrimaryButton label={t.addFolder} onPress={addPlace} style={{ marginBottom: 16 }} />
+        </View>
+      ) : (
+        <View style={{ flex: 1, paddingHorizontal: 20 }}>
+          {/* Breadcrumb */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+            <TouchableOpacity
+              disabled={busy}
+              hitSlop={10}
+              onPress={() => setPath((p) => p.slice(0, -1))}
+              style={{ marginRight: 10 }}
+            >
+              <Text style={{ color: colors.goldPrimary, fontSize: 22 }}>‹</Text>
+            </TouchableOpacity>
+            <Text numberOfLines={1} style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '600', flex: 1 }}>
+              {path.map((c) => c.name).join(' › ')}
+            </Text>
+          </View>
+          <Text style={{ color: colors.textSecondary, fontSize: 12, marginBottom: 6 }}>
+            {anySelected ? t.itemsSelected(selected.size) : t.tapHint}
+          </Text>
+          {status.length > 0 && (
+            <Text style={{ color: statusIsError ? colors.danger : colors.textSecondary, marginBottom: 8 }}>{status}</Text>
+          )}
+
+          <FlatList
+            data={entries}
+            keyExtractor={(e) => e.uri}
+            ListEmptyComponent={<Text style={[shared.body, { marginTop: 24 }]}>{t.emptyFolder}</Text>}
+            renderItem={({ item }) => {
+              const isSel = selected.has(item.uri);
+              return (
+                <TouchableOpacity
+                  onPress={() => onPressEntry(item)}
+                  onLongPress={() => !item.isDirectory && !busy && toggle(item.uri)}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    paddingVertical: 12,
+                    paddingHorizontal: isSel ? 8 : 0,
+                    borderRadius: isSel ? 8 : 0,
+                    backgroundColor: isSel ? colors.navyElevated : 'transparent',
+                    borderBottomWidth: 1,
+                    borderBottomColor: colors.divider
+                  }}
+                >
+                  <Text style={{ fontSize: 18, width: 32 }}>
+                    {item.isDirectory ? '📁' : isSel ? '☑️' : item.isLocked ? '🔒' : '📄'}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={{ color: item.isLocked ? colors.goldPrimary : colors.textPrimary, fontSize: 15, flex: 1 }}
+                  >
+                    {item.isLocked ? originalName(item.name) : item.name}
+                  </Text>
+                  {item.isDirectory && <Text style={{ color: colors.textSecondary, fontSize: 18 }}>›</Text>}
+                </TouchableOpacity>
+              );
+            }}
+          />
+
+          {files.length > 0 && (
+            <View style={{ marginVertical: 12, gap: 10 }}>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <PrimaryButton
+                  label={anySelected ? t.lockAction : t.lockAll}
+                  busy={busy}
+                  onPress={lockSel}
+                  style={{ flex: 1, marginTop: 0 }}
+                />
+                <TouchableOpacity
+                  style={[shared.secondaryButton, { flex: 1, marginTop: 0 }, busy && { opacity: 0.6 }]}
+                  disabled={busy}
+                  onPress={unlockSel}
+                >
+                  <Text style={shared.secondaryButtonText}>{anySelected ? t.unlockAction : t.unlockAll}</Text>
+                </TouchableOpacity>
+              </View>
+              {anySelected && (
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <TouchableOpacity
+                    style={[shared.secondaryButton, { flex: 1, marginTop: 0 }, busy && { opacity: 0.6 }]}
+                    disabled={busy}
+                    onPress={() => toVault(true)}
+                  >
+                    <Text style={shared.secondaryButtonText}>{t.moveToVault}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[shared.secondaryButton, { flex: 1, marginTop: 0 }, busy && { opacity: 0.6 }]}
+                    disabled={busy}
+                    onPress={() => toVault(false)}
+                  >
+                    <Text style={shared.secondaryButtonText}>{t.copyToVault}</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
-          </>
-        )}
-      </View>
+          )}
+        </View>
+      )}
+
+      <FileViewer target={viewing} vaultKey={vaultKey} onClose={() => setViewing(null)} />
     </View>
   );
 }
