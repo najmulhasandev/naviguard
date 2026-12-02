@@ -47,7 +47,7 @@ Severity: **P0** = Play rejects or blocks submission · **P1** = security/data-l
 
 | # | Sev | Finding | Fix |
 |---|---|---|---|
-| 4.1 | P0 | `expo-screen-capture` merges **READ_MEDIA_IMAGES** (API 33) into the manifest. Play's Photo & Video Permissions policy requires a declaration and rejects apps whose core function doesn't need broad photo access. NaviGuard uses SAF only. | `blockedPermissions` removes it, plus READ/WRITE_EXTERNAL_STORAGE, READ_MEDIA_VIDEO/AUDIO/VISUAL_USER_SELECTED, MANAGE_EXTERNAL_STORAGE, DETECT_SCREEN_CAPTURE, SYSTEM_ALERT_WINDOW, RECORD_AUDIO, VIBRATE. Final manifest: **USE_BIOMETRIC, USE_FINGERPRINT only**. |
+| 4.1 | P0 | `expo-screen-capture` merges **READ_MEDIA_IMAGES** (API 33) into the manifest. Play's Photo & Video Permissions policy requires a declaration and rejects apps whose core function doesn't need broad photo access. NaviGuard uses SAF only. | `blockedPermissions` removes it, plus READ/WRITE_EXTERNAL_STORAGE, READ_MEDIA_VIDEO/AUDIO/VISUAL_USER_SELECTED, MANAGE_EXTERNAL_STORAGE, SYSTEM_ALERT_WINDOW, RECORD_AUDIO, VIBRATE. Final manifest: **USE_BIOMETRIC, USE_FINGERPRINT, DETECT_SCREEN_CAPTURE** (the last is required — blocking it crashed the app at startup on Android 14+; fixed in 1.1.1). |
 | 4.2 | P1 | `INTERNET` merged in by expo-file-system though the app never uses the network. | Stripped in preview/production (`APP_VARIANT`); kept for development builds (Metro needs it). Lets Data safety honestly say "no data collected". |
 | 4.3 | P0 | No privacy policy hosted. | `docs/privacy-policy.html` (EN + বাংলা). Host it. |
 | 4.4 | P1 | `allowBackup` defaulted to true. Restored SecureStore entries can't be decrypted on a new device → corrupt vault state. | `allowBackup: false` + expo-secure-store backup rules. |
