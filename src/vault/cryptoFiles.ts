@@ -100,23 +100,77 @@ export async function decryptToBytes(srcUri: string, vaultKey: Uint8Array): Prom
   }
 }
 
-/** Plaintext at srcUri → NVG2 written to a fresh SAF document. */
+const VERIFY_CHUNK = 1024 * 1024;
+
+/** Byte-compares two app files; returns the first differing offset or -1. */
+async function firstDiff(a: File, b: File): Promise<number> {
+  const ra = openAppFileReader(a);
+  const rb = openAppFileReader(b);
+  try {
+    if (ra.size !== rb.size) return Math.min(ra.size, rb.size);
+    for (let off = 0; off < ra.size; off += VERIFY_CHUNK) {
+      const len = Math.min(VERIFY_CHUNK, ra.size - off);
+      const [x, y] = [await ra.read(off, len), await rb.read(off, len)];
+      if (x.length !== len || y.length !== len) return off;
+      for (let i = 0; i < len; i++) if (x[i] !== y[i]) return off + i;
+    }
+    return -1;
+  } finally {
+    ra.close();
+    rb.close();
+  }
+}
+
+/** Full authenticated decrypt of an app file, output discarded. */
+export async function verifyEncryptedAppFile(file: File, vaultKey: Uint8Array): Promise<void> {
+  const reader = openAppFileReader(file);
+  try {
+    await decryptStream(vaultKey, reader, { write: async () => undefined });
+  } finally {
+    reader.close();
+  }
+}
+
+/**
+ * Reads a just-written SAF document back and checks it is byte-identical to
+ * what we meant to write. Callers delete the source ONLY after this passes.
+ */
+async function verifySafCopy(expected: File, doc: File, label: string): Promise<void> {
+  const back = await copyToTmp(doc.uri);
+  try {
+    const d = await firstDiff(expected, back);
+    if (d >= 0) {
+      throw new Error(`${label}: write verification failed (wrote ${expected.size} B, read back ${back.size} B, first diff @${d})`);
+    }
+  } finally {
+    safeDelete(back);
+  }
+}
+
+/** Plaintext at srcUri → NVG2 written to a fresh SAF document, verified. */
 export async function encryptToSafDoc(srcUri: string, destDoc: File, vaultKey: Uint8Array, onProgress?: Progress): Promise<void> {
   const enc = newTmpFile('.nvg');
   try {
     await encryptToAppFile(srcUri, enc, vaultKey, onProgress);
+    try {
+      await verifyEncryptedAppFile(enc, vaultKey);
+    } catch (e) {
+      throw new Error(`lock: encrypted temp failed self-check (${e instanceof Error ? e.message : String(e)})`);
+    }
     await copyAppFileToSaf(enc, destDoc);
+    await verifySafCopy(enc, destDoc, 'lock');
   } finally {
     safeDelete(enc);
   }
 }
 
-/** Encrypted srcUri → plaintext written to a fresh SAF document. */
+/** Encrypted srcUri → plaintext written to a fresh SAF document, verified. */
 export async function decryptToSafDoc(srcUri: string, destDoc: File, vaultKey: Uint8Array, onProgress?: Progress): Promise<void> {
   const plain = newTmpFile();
   try {
     await decryptToAppFile(srcUri, plain, vaultKey, onProgress);
     await copyAppFileToSaf(plain, destDoc);
+    await verifySafCopy(plain, destDoc, 'unlock');
   } finally {
     safeDelete(plain);
   }

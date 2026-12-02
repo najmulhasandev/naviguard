@@ -11,6 +11,7 @@ import { withAutoLockSuspended } from '../store/autoLock';
 import { decryptToBytes, decryptToTmp } from '../vault/cryptoFiles';
 import { extensionOf, kindOf, mimeOf, originalName } from '../vault/fileTypes';
 import { safeDelete } from '../storage/fileIO';
+import { diagnoseEncrypted } from '../vault/diagnostics';
 
 export interface ViewTarget {
   uri: string;
@@ -111,7 +112,13 @@ export default function FileViewer({
           setState({ s: 'video', uri: tmp.uri });
         }
       } catch (e) {
-        if (!cancelled) setState({ s: 'error', message: e instanceof Error ? e.message : String(e) });
+        const msg = e instanceof Error ? e.message : String(e);
+        if (cancelled) return;
+        setState({ s: 'error', message: msg });
+        if (target.encrypted && vaultKey) {
+          const report = await diagnoseEncrypted(target.uri, vaultKey).catch((d) => `diag ERR ${String(d)}`);
+          if (!cancelled) setState({ s: 'error', message: `${msg}\n\n${report}` });
+        }
       }
     })();
     return () => {
@@ -189,7 +196,9 @@ export default function FileViewer({
           </View>
         )}
         {state.s === 'error' && (
-          <Text style={[shared.errorText, { paddingHorizontal: 28, textAlign: 'center' }]}>{state.message}</Text>
+          <Text selectable style={[shared.errorText, { paddingHorizontal: 28, textAlign: 'left', fontSize: 13 }]}>
+            {state.message}
+          </Text>
         )}
       </View>
     </Modal>
