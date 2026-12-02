@@ -23,6 +23,12 @@ const IS_RELEASE = APP_VARIANT === 'production' || APP_VARIANT === 'preview';
 // via the Storage Access Framework picker, which needs no permission).
 // READ_MEDIA_IMAGES in particular triggers Play's Photo & Video
 // Permissions declaration — blocking it avoids that review entirely.
+//
+// Do NOT block android.permission.DETECT_SCREEN_CAPTURE: expo-screen-capture
+// registers Activity.ScreenCaptureCallback in its OnCreate on Android 14+,
+// which throws SecurityException at startup without it (crash seen on
+// device, 2 Dec 2026). It is a normal install-time permission — no prompt,
+// no Play declaration.
 const BLOCKED_PERMISSIONS = [
   'android.permission.READ_EXTERNAL_STORAGE',
   'android.permission.WRITE_EXTERNAL_STORAGE',
@@ -31,7 +37,6 @@ const BLOCKED_PERMISSIONS = [
   'android.permission.READ_MEDIA_AUDIO',
   'android.permission.READ_MEDIA_VISUAL_USER_SELECTED',
   'android.permission.MANAGE_EXTERNAL_STORAGE',
-  'android.permission.DETECT_SCREEN_CAPTURE',
   'android.permission.SYSTEM_ALERT_WINDOW',
   'android.permission.RECORD_AUDIO',
   'android.permission.VIBRATE',
@@ -43,7 +48,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: 'NaviGuard',
   slug: 'naviguard',
   owner: 'najmulhasandev',
-  version: '1.1.0',
+  version: '1.1.1',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'dark',
