@@ -1,14 +1,22 @@
-// SDK 54+ moved the StorageAccessFramework API to the legacy entry point.
-import * as FileSystem from 'expo-file-system/legacy';
-import { encryptFile, decryptFile } from '../crypto/fileCipher';
+import { Directory, File } from 'expo-file-system';
+// The legacy SAF picker grants a persisted tree permission (survives restarts).
+import * as Legacy from 'expo-file-system/legacy';
 import { withAutoLockSuspended } from '../store/autoLock';
+import { decryptToSafDoc, encryptToSafDoc } from './cryptoFiles';
+import { LOCKED_SUFFIX, isLockedName, kindOf, mimeOf, nameFromUri, originalName, type FileKind } from './fileTypes';
 
-const { StorageAccessFramework } = FileSystem;
+export { mimeOf as guessMimeType } from './fileTypes';
 
-/** Suffix marking a file as vault-encrypted — visible on purpose, so a
- *  friend browsing the drive on a PC understands they need NaviGuard. */
-const LOCKED_SUFFIX = '.nvg';
+/** A file or folder on a USB drive / picked phone folder (SAF). */
+export interface ExplorerEntry {
+  uri: string;
+  name: string;
+  isDirectory: boolean;
+  isLocked: boolean;
+  kind: FileKind;
+}
 
+/** Kept for the Hidden Gallery screen. */
 export interface VaultFile {
   uri: string;
   displayName: string;
@@ -16,158 +24,114 @@ export interface VaultFile {
   isImage: boolean;
 }
 
-const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'heic']);
-
-function guessMimeType(fileName: string): string {
-  const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
-  switch (ext) {
-    case 'jpg':
-    case 'jpeg':
-      return 'image/jpeg';
-    case 'png':
-      return 'image/png';
-    case 'gif':
-      return 'image/gif';
-    case 'webp':
-      return 'image/webp';
-    case 'bmp':
-      return 'image/bmp';
-    case 'heic':
-      return 'image/heic';
-    default:
-      return 'application/octet-stream';
-  }
-}
-
-export { guessMimeType };
-
 export type VaultProgress =
-  | { type: 'progress'; current: number; total: number; fileName: string }
+  | { type: 'progress'; current: number; total: number; fileName: string; fraction?: number }
   | { type: 'failed'; fileName: string; error: unknown }
   | { type: 'done'; filesProcessed: number };
 
 /**
- * Prompts the system folder picker — for a USB OTG drive, Android surfaces
- * it under "USB storage" in this picker natively (FAT32/exFAT; NTFS drives
- * may not appear — reformat if so). Returns the persisted directory URI,
- * or null if the user cancelled.
+ * System folder picker. A USB-OTG drive shows up under "USB storage"
+ * (FAT32/exFAT; NTFS may not mount). Returns a persisted tree URI, or null.
  */
 export async function pickFolder(): Promise<string | null> {
-  // The SAF picker is another activity: without suspension the app's
-  // background auto-lock fires and the result lands on an unmounted screen.
+  // The picker is another activity: without suspension the background
+  // auto-lock fires and the result lands on an unmounted screen.
   const result = await withAutoLockSuspended(() =>
-    StorageAccessFramework.requestDirectoryPermissionsAsync()
+    Legacy.StorageAccessFramework.requestDirectoryPermissionsAsync()
   );
   return result.granted ? result.directoryUri : null;
 }
 
-function nameFromUri(uri: string): string {
-  const decoded = decodeURIComponent(uri);
-  const parts = decoded.split('/');
-  return parts[parts.length - 1] ?? decoded;
+export function folderLabel(treeUri: string): string {
+  return nameFromUri(treeUri) || 'Folder';
 }
 
-/** A failed lock/unlock must not leave a half-written output file next to the intact original. */
-async function removePartial(uri: string | null): Promise<void> {
-  if (!uri) return;
-  try {
-    await StorageAccessFramework.deleteAsync(uri, { idempotent: true });
-  } catch {
-    // best effort — the original file is untouched either way
-  }
-}
-
-/** Flat listing only (no subfolder recursion) — see README for why. */
-export async function listFiles(folderUri: string): Promise<VaultFile[]> {
-  const childUris = await StorageAccessFramework.readDirectoryAsync(folderUri);
-  return childUris.map((uri) => {
-    const name = nameFromUri(uri);
-    const isLocked = name.endsWith(LOCKED_SUFFIX);
-    const displayName = isLocked ? name.slice(0, -LOCKED_SUFFIX.length) : name;
-    const ext = displayName.split('.').pop()?.toLowerCase() ?? '';
+/** One level of a folder: subfolders first, then files, each A→Z. */
+export function listDirectory(dirUri: string): ExplorerEntry[] {
+  const items = new Directory(dirUri).list();
+  const entries: ExplorerEntry[] = items.map((item) => {
+    const isDirectory = item instanceof Directory;
+    const name = nameFromUri(item.uri);
     return {
-      uri,
-      displayName,
-      isLocked,
-      isImage: IMAGE_EXTENSIONS.has(ext)
+      uri: item.uri,
+      name,
+      isDirectory,
+      isLocked: !isDirectory && isLockedName(name),
+      kind: isDirectory ? 'other' : kindOf(name)
     };
   });
+  return entries.sort((a, b) =>
+    a.isDirectory === b.isDirectory ? a.name.localeCompare(b.name) : a.isDirectory ? -1 : 1
+  );
+}
+
+/** Flat listing of one folder's files (Hidden Gallery). */
+export async function listFiles(folderUri: string): Promise<VaultFile[]> {
+  return listDirectory(folderUri)
+    .filter((e) => !e.isDirectory)
+    .map((e) => ({ uri: e.uri, displayName: e.name, isLocked: e.isLocked, isImage: e.kind === 'image' }));
+}
+
+function createDoc(dirUri: string, name: string, mime: string): File {
+  return new Directory(dirUri).createFile(name, mime);
+}
+
+function deleteDoc(uri: string): void {
+  try {
+    new File(uri).delete();
+  } catch {
+    // best effort
+  }
 }
 
 /**
- * Encrypts each file in [targets], deletes the plaintext original after
- * each individual success. Works against any subset of a folder's files —
- * lockFolder() below is just this called with "every unlocked file."
+ * Encrypts each file in place: writes "<name>.nvg" next to it, then deletes
+ * the original only after the encrypted copy is complete.
  */
 export async function* lockFiles(
-  folderUri: string,
-  targets: VaultFile[],
+  dirUri: string,
+  files: { uri: string; displayName: string }[],
   vaultKey: Buffer
 ): AsyncGenerator<VaultProgress> {
-  for (let i = 0; i < targets.length; i++) {
-    const file = targets[i];
-    yield { type: 'progress', current: i + 1, total: targets.length, fileName: file.displayName };
-    let destUri: string | null = null;
+  let processed = 0;
+  for (const file of files) {
+    processed++;
+    yield { type: 'progress', current: processed, total: files.length, fileName: file.displayName };
+    let doc: File | null = null;
     try {
-      destUri = await StorageAccessFramework.createFileAsync(
-        folderUri,
-        `${file.displayName}${LOCKED_SUFFIX}`,
-        'application/octet-stream'
-      );
-      await encryptFile(file.uri, destUri, vaultKey);
-      await StorageAccessFramework.deleteAsync(file.uri); // only after a successful encrypt
+      doc = createDoc(dirUri, `${file.displayName}${LOCKED_SUFFIX}`, 'application/octet-stream');
+      await encryptToSafDoc(file.uri, doc, vaultKey);
+      deleteDoc(file.uri);
     } catch (error) {
-      await removePartial(destUri);
+      if (doc) deleteDoc(doc.uri);
       yield { type: 'failed', fileName: file.displayName, error };
     }
   }
-  yield { type: 'done', filesProcessed: targets.length };
+  yield { type: 'done', filesProcessed: processed };
 }
 
-/**
- * Decrypts each locked file in [targets] back to plaintext, deletes the
- * ciphertext after each individual success. unlockFolder() below is just
- * this called with "every locked file."
- */
+/** Decrypts each ".nvg" file in place (handles both v1 and NVG2). */
 export async function* unlockFiles(
-  folderUri: string,
-  targets: VaultFile[],
+  dirUri: string,
+  files: { uri: string; displayName: string }[],
   vaultKey: Buffer
 ): AsyncGenerator<VaultProgress> {
-  for (let i = 0; i < targets.length; i++) {
-    const file = targets[i];
-    yield { type: 'progress', current: i + 1, total: targets.length, fileName: file.displayName };
-    let destUri: string | null = null;
+  let processed = 0;
+  for (const file of files) {
+    processed++;
+    const plainName = originalName(file.displayName);
+    yield { type: 'progress', current: processed, total: files.length, fileName: plainName };
+    let doc: File | null = null;
     try {
-      destUri = await StorageAccessFramework.createFileAsync(
-        folderUri,
-        file.displayName,
-        'application/octet-stream'
-      );
-      await decryptFile(file.uri, destUri, vaultKey); // throws on wrong key / tampered file
-      await StorageAccessFramework.deleteAsync(file.uri); // only after a successful decrypt
+      doc = createDoc(dirUri, plainName, mimeOf(plainName));
+      await decryptToSafDoc(file.uri, doc, vaultKey); // throws on wrong key / tampering
+      deleteDoc(file.uri);
     } catch (error) {
-      await removePartial(destUri);
-      yield { type: 'failed', fileName: file.displayName, error };
+      if (doc) deleteDoc(doc.uri);
+      yield { type: 'failed', fileName: plainName, error };
     }
   }
-  yield { type: 'done', filesProcessed: targets.length };
+  yield { type: 'done', filesProcessed: processed };
 }
 
-/** Convenience: encrypts every currently-unlocked file in the folder. */
-export async function* lockFolder(
-  folderUri: string,
-  vaultKey: Buffer
-): AsyncGenerator<VaultProgress> {
-  const files = await listFiles(folderUri);
-  yield* lockFiles(folderUri, files.filter((f) => !f.isLocked), vaultKey);
-}
-
-/** Convenience: decrypts every currently-locked file in the folder. */
-export async function* unlockFolder(
-  folderUri: string,
-  vaultKey: Buffer
-): AsyncGenerator<VaultProgress> {
-  const files = await listFiles(folderUri);
-  yield* unlockFiles(folderUri, files.filter((f) => f.isLocked), vaultKey);
-}
+export { deleteDoc };

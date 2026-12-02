@@ -32,7 +32,7 @@ function encryptBuffer(key: Buffer, plaintext: Buffer): Buffer {
   return Buffer.concat([nonce, ciphertext]);
 }
 
-function decryptBuffer(key: Buffer, payload: Buffer): Buffer {
+export function decryptBuffer(key: Buffer, payload: Buffer): Buffer {
   const nonce = payload.subarray(0, GCM_NONCE_LENGTH_BYTES);
   const ciphertextAndTag = payload.subarray(GCM_NONCE_LENGTH_BYTES);
   const cipher = gcm(key, nonce);

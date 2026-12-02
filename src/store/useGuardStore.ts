@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import * as GuardController from '../crypto/guardController';
 import * as BiometricGate from '../crypto/biometricGate';
 import * as SecureVaultStore from '../crypto/secureVaultStore';
+import { purgeTmp } from '../storage/fileIO';
 import { STRINGS, detectDeviceLang, type Lang, type Strings } from '../i18n/strings';
 
 export type AppScreen =
@@ -13,6 +14,7 @@ export type AppScreen =
   | 'recoveryKey'
   | 'vaultHome'
   | 'hiddenGallery'
+  | 'privateVault'
   | 'settings';
 
 /** Error messages are stored as string KEYS so they re-render on language switch. */
@@ -24,6 +26,7 @@ const UNLOCKED_SCREENS: AppScreen[] = [
   'vaultHome',
   'settings',
   'hiddenGallery',
+  'privateVault',
   'forceChangePassword',
   'recoveryKey'
 ];
@@ -67,6 +70,7 @@ interface GuardState {
   regenerateRecoveryKey: () => Promise<void>;
   openSettings: () => void;
   openHiddenGallery: () => void;
+  openPrivateVault: () => void;
   backToVaultHome: () => void;
   cancelRecovery: () => void;
   lockAndClearSession: () => void;
@@ -121,6 +125,7 @@ export const useGuardStore = create<GuardState>((set, get) => {
     legacyRecovery: false,
 
     init: async () => {
+      purgeTmp();
       try {
         const stored = await SecureVaultStore.getLanguage();
         const lang: Lang = stored === 'bn' || stored === 'en' ? stored : detectDeviceLang();
@@ -240,12 +245,15 @@ export const useGuardStore = create<GuardState>((set, get) => {
 
     openSettings: () => set({ screen: 'settings', error: null, errorDetail: null }),
     openHiddenGallery: () => set({ screen: 'hiddenGallery', error: null, errorDetail: null }),
+    openPrivateVault: () => set({ screen: 'privateVault', error: null, errorDetail: null }),
     backToVaultHome: () => set({ screen: 'vaultHome', error: null, errorDetail: null }),
     cancelRecovery: () => set({ error: null, errorDetail: null, screen: 'locked' }),
 
     lockAndClearSession: () => {
       const { screen, vaultKey } = get();
       vaultKey?.fill(0);
+      // Decrypted temp files (video previews, open-with copies) never outlive the session.
+      purgeTmp();
       set({
         vaultKey: null,
         pendingRecoveryKey: null,

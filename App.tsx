@@ -16,6 +16,7 @@ import RecoveryKeyScreen from './src/screens/RecoveryKeyScreen';
 import ForceChangePasswordScreen from './src/screens/ForceChangePasswordScreen';
 import VaultHomeScreen from './src/screens/VaultHomeScreen';
 import HiddenGalleryScreen from './src/screens/HiddenGalleryScreen';
+import PrivateVaultScreen from './src/screens/PrivateVaultScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import BootSplash from './src/components/BootSplash';
 
@@ -79,6 +80,7 @@ export default function App() {
       switch (screen) {
         case 'settings':
         case 'hiddenGallery':
+        case 'privateVault':
           backToVaultHome();
           return true;
         case 'recovery':
@@ -115,6 +117,7 @@ export default function App() {
         {screen === 'recoveryKey' && <RecoveryKeyScreen />}
         {screen === 'vaultHome' && <VaultHomeScreen />}
         {screen === 'hiddenGallery' && <HiddenGalleryScreen />}
+        {screen === 'privateVault' && <PrivateVaultScreen />}
         {screen === 'settings' && <SettingsScreen />}
       </SafeAreaView>
     </SafeAreaProvider>

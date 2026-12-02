@@ -18,7 +18,7 @@ import * as VaultFolderManager from '../vault/vaultFolderManager';
 import type { VaultFile, VaultProgress } from '../vault/vaultFolderManager';
 import * as FolderShortcuts from '../vault/folderShortcuts';
 import type { FolderShortcut } from '../vault/folderShortcuts';
-import { decryptToDataUri } from '../crypto/fileCipher';
+import { decryptToBytes } from '../vault/cryptoFiles';
 
 /**
  * v2.2 REDESIGN: this screen used to only show ALREADY-locked photos —
@@ -30,7 +30,7 @@ import { decryptToDataUri } from '../crypto/fileCipher';
  * to know the main Vault screen exists to actually hide something.
  *
  * Locked photos: decrypted IN MEMORY ONLY for viewing (see
- * decryptToDataUri) — the .nvg file on disk is never touched.
+ * decryptToBytes, NVG2 or v1) — the .nvg file on disk is never touched.
  * Unlocked photos: shown as a plain placeholder (not previewed — no
  * reason to decrypt something that isn't encrypted yet just to show a
  * thumbnail), tap to select, then Hide.
@@ -58,7 +58,8 @@ function GalleryThumbnail({
     if (!file.isLocked) return; // only decrypt locked photos — nothing to decrypt otherwise
     let cancelled = false;
     const mime = VaultFolderManager.guessMimeType(file.displayName);
-    decryptToDataUri(file.uri, vaultKey, mime)
+    decryptToBytes(file.uri, vaultKey)
+      .then((bytes) => `data:${mime};base64,${Buffer.from(bytes).toString('base64')}`)
       .then((uri) => {
         if (!cancelled) setDataUri(uri);
       })
