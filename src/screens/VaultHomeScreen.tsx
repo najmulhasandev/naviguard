@@ -168,7 +168,7 @@ export default function VaultHomeScreen() {
     let total = 0;
     for await (const r of gen) {
       if (r.type === 'progress') setStatus(t.working(r.current, r.total, r.fileName, 0));
-      else if (r.type === 'failed') failed.push(r.fileName);
+      else if (r.type === 'failed') failed.push(`${r.fileName} — ${r.error instanceof Error ? r.error.message : String(r.error)}`);
       else total = r.filesProcessed;
     }
     finish(total, failed);
@@ -178,7 +178,7 @@ export default function VaultHomeScreen() {
     setBusy(false);
     if (failed.length > 0) {
       setStatusIsError(true);
-      setStatus(`${t.opSummary(total - failed.length, failed.length)}\n${t.failedFile(failed.join(', '))}`);
+      setStatus(`${t.opSummary(total - failed.length, failed.length)}\n${t.failedFile(failed.join('\n'))}`);
     } else {
       setStatus('');
     }
@@ -210,8 +210,8 @@ export default function VaultHomeScreen() {
         await importIntoVault(vaultKey, { uri: f.uri, name: f.name }, move, (d, tot) =>
           setStatus(t.working(i + 1, list.length, f.name, tot ? Math.round((d / tot) * 100) : 0))
         );
-      } catch {
-        failed.push(f.name);
+      } catch (e) {
+        failed.push(`${f.name} — ${e instanceof Error ? e.message : String(e)}`);
       }
     }
     finish(list.length, failed);
@@ -276,7 +276,9 @@ export default function VaultHomeScreen() {
             {anySelected ? t.itemsSelected(selected.size) : t.tapHint}
           </Text>
           {status.length > 0 && (
-            <Text style={{ color: statusIsError ? colors.danger : colors.textSecondary, marginBottom: 8 }}>{status}</Text>
+            <Text selectable style={{ color: statusIsError ? colors.danger : colors.textSecondary, marginBottom: 8, fontSize: 13 }}>
+              {status}
+            </Text>
           )}
 
           <FlatList

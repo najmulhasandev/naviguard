@@ -1,7 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { randomBytes } from '../crypto/randomBytes';
 import { bufferReader, bufferWriter, decryptStream, encryptStream } from '../crypto/streamCipher';
-import { decryptToSafDoc, encryptToAppFile } from './cryptoFiles';
+import { decryptToSafDoc, encryptToAppFile, verifyEncryptedAppFile } from './cryptoFiles';
 import { mimeOf } from './fileTypes';
 import { deleteDoc } from './vaultFolderManager';
 
@@ -90,6 +90,12 @@ export async function importIntoVault(
     }
   })();
   await encryptToAppFile(src.uri, dest, vaultKey, onProgress);
+  try {
+    await verifyEncryptedAppFile(dest, vaultKey);
+  } catch (e) {
+    if (dest.exists) dest.delete();
+    throw new Error(`vault: encrypted copy failed self-check (${e instanceof Error ? e.message : String(e)})`);
+  }
   const entry: VaultEntry = { id, name: src.name, mime: mimeOf(src.name), size, addedAt: Date.now() };
   try {
     const entries = await loadIndex(vaultKey);
