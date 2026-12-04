@@ -15,6 +15,7 @@ export type AppScreen =
   | 'vaultHome'
   | 'hiddenGallery'
   | 'privateVault'
+  | 'pro'
   | 'settings';
 
 /** Error messages are stored as string KEYS so they re-render on language switch. */
@@ -27,6 +28,7 @@ const UNLOCKED_SCREENS: AppScreen[] = [
   'settings',
   'hiddenGallery',
   'privateVault',
+  'pro',
   'forceChangePassword',
   'recoveryKey'
 ];
@@ -71,6 +73,7 @@ interface GuardState {
   openSettings: () => void;
   openHiddenGallery: () => void;
   openPrivateVault: () => void;
+  openPro: () => void;
   backToVaultHome: () => void;
   cancelRecovery: () => void;
   lockAndClearSession: () => void;
@@ -246,6 +249,7 @@ export const useGuardStore = create<GuardState>((set, get) => {
     openSettings: () => set({ screen: 'settings', error: null, errorDetail: null }),
     openHiddenGallery: () => set({ screen: 'hiddenGallery', error: null, errorDetail: null }),
     openPrivateVault: () => set({ screen: 'privateVault', error: null, errorDetail: null }),
+    openPro: () => set({ screen: 'pro', error: null, errorDetail: null }),
     backToVaultHome: () => set({ screen: 'vaultHome', error: null, errorDetail: null }),
     cancelRecovery: () => set({ error: null, errorDetail: null, screen: 'locked' }),
 

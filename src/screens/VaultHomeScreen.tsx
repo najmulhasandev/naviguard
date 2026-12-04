@@ -10,6 +10,9 @@ import { importIntoVault } from '../vault/privateVault';
 import { originalName } from '../vault/fileTypes';
 import { Header, PrimaryButton } from '../components/common';
 import FileViewer, { type ViewTarget } from '../components/FileViewer';
+import AdBanner from '../components/AdBanner';
+import { maybeShowInterstitial } from '../monetization/ads';
+
 
 interface Crumb {
   uri: string;
@@ -183,6 +186,7 @@ export default function VaultHomeScreen() {
       setStatus('');
     }
     refresh(current);
+    if (total > 0 && failed.length < total) maybeShowInterstitial();
   }
 
   async function lockSel() {
@@ -357,6 +361,7 @@ export default function VaultHomeScreen() {
         </View>
       )}
 
+      <AdBanner />
       <FileViewer target={viewing} vaultKey={vaultKey} onClose={() => setViewing(null)} />
     </View>
   );

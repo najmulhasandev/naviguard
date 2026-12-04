@@ -12,7 +12,7 @@ const en = {
   passwordPlaceholder: 'Password',
   confirmPasswordPlaceholder: 'Confirm password',
   setupNote:
-    'Your files are encrypted on this device only. NaviGuard has no account, no server and no internet access — nobody, including NAVICORE, can reset your password.',
+    'Your files are encrypted on this device only. NaviGuard has no account and no server — nobody, including NAVICORE, can reset your password.',
   createVault: 'Create Vault',
   creatingVault: 'Creating vault…',
   slowKdfNote:
@@ -155,8 +155,36 @@ const en = {
   newRecoveryKeyNote: 'Your old recovery key stops working immediately.',
   privacyPolicy: 'Privacy policy',
   aboutRow: 'An app by NAVICORE — navicore.co',
-  noDataRow: 'No ads, no account, no internet access, no data collected',
-  version: 'Version'
+  noDataRow: 'Your files never leave your phone. The internet is used only for ads and Pro billing.',
+  version: 'Version',
+
+  // Pro / ads
+  proRowLabel: 'NaviGuard Pro',
+  proRowFree: 'Free with ads — tap to remove ads',
+  proRowActive: 'Pro active — no ads',
+  proRowActiveUntil: (date: string) => `Pro active — no ads · renews/ends ${date}`,
+  proTitle: 'NaviGuard Pro',
+  proSubtitle: 'Every feature stays free. Pro removes all ads and supports development.',
+  proBenefitNoAds: 'No banners, no full-screen ads, no video ads',
+  proBenefitSame: 'USB lock, Private Vault and Hidden Gallery work the same — free or Pro',
+  proBenefitSupport: 'Supports a small independent developer in Bangladesh',
+  proPrice: (price: string) => `${price} every 6 months`,
+  proTrial: (price: string) => `3-day free trial, then ${price} every 6 months. Cancel anytime in Google Play.`,
+  proStartTrial: 'Start 3-day free trial',
+  proSubscribe: 'Subscribe',
+  proRestore: 'Restore purchase',
+  proRestored: 'Pro restored — thank you!',
+  proNothingToRestore: 'No active Pro subscription found for this Google account.',
+  proManage: 'Manage subscription',
+  proThanks: 'Thank you! Ads are now removed.',
+  proPurchaseFailed: 'Purchase did not complete. You have not been charged.',
+  proOffline: 'Connect to the internet to subscribe. Everything in NaviGuard keeps working offline.',
+  proLoading: 'Loading price…',
+  watchAdTitle: 'Watch a short video — 24 hours without ads',
+  watchAdNotReady: 'No video available right now. Try again in a minute.',
+  watchAdThanks: 'Done! No ads for the next 24 hours.',
+  adFreeUntil: (time: string) => `Ad-free until ${time}`,
+  privacyOptions: 'Ad privacy choices'
 };
 
 export type Strings = typeof en;
@@ -172,7 +200,7 @@ const bn: Strings = {
   passwordPlaceholder: 'পাসওয়ার্ড',
   confirmPasswordPlaceholder: 'পাসওয়ার্ড আবার লিখুন',
   setupNote:
-    'আপনার ফাইল শুধু এই ডিভাইসেই এনক্রিপ্ট হয়। NaviGuard-এ কোনো অ্যাকাউন্ট, সার্ভার বা ইন্টারনেট সংযোগ নেই — NAVICORE-সহ কেউই আপনার পাসওয়ার্ড রিসেট করতে পারবে না।',
+    'আপনার ফাইল শুধু এই ডিভাইসেই এনক্রিপ্ট হয়। NaviGuard-এ কোনো অ্যাকাউন্ট বা সার্ভার নেই — NAVICORE-সহ কেউই আপনার পাসওয়ার্ড রিসেট করতে পারবে না।',
   createVault: 'ভল্ট তৈরি করুন',
   creatingVault: 'ভল্ট তৈরি হচ্ছে…',
   slowKdfNote:
@@ -304,8 +332,35 @@ const bn: Strings = {
   newRecoveryKeyNote: 'পুরনো রিকভারি কী সঙ্গে সঙ্গে অকার্যকর হয়ে যাবে।',
   privacyPolicy: 'গোপনীয়তা নীতি',
   aboutRow: 'NAVICORE-এর একটি অ্যাপ — navicore.co',
-  noDataRow: 'কোনো বিজ্ঞাপন, অ্যাকাউন্ট, ইন্টারনেট অ্যাক্সেস বা ডেটা সংগ্রহ নেই',
-  version: 'সংস্করণ'
+  noDataRow: 'আপনার ফাইল কখনো ফোনের বাইরে যায় না। ইন্টারনেট শুধু বিজ্ঞাপন আর Pro বিলিংয়ের জন্য ব্যবহার হয়।',
+  version: 'ভার্সন',
+
+  proRowLabel: 'NaviGuard Pro',
+  proRowFree: 'বিজ্ঞাপনসহ ফ্রি — বিজ্ঞাপন সরাতে ট্যাপ করুন',
+  proRowActive: 'Pro চালু — কোনো বিজ্ঞাপন নেই',
+  proRowActiveUntil: (date: string) => `Pro চালু — কোনো বিজ্ঞাপন নেই · ${date} পর্যন্ত`,
+  proTitle: 'NaviGuard Pro',
+  proSubtitle: 'সব ফিচার ফ্রি-ই থাকবে। Pro নিলে সব বিজ্ঞাপন চলে যাবে আর অ্যাপটির উন্নয়নে সাহায্য হবে।',
+  proBenefitNoAds: 'কোনো ব্যানার, ফুল-স্ক্রিন বা ভিডিও বিজ্ঞাপন নেই',
+  proBenefitSame: 'USB লক, প্রাইভেট ভল্ট আর হিডেন গ্যালারি — ফ্রি বা Pro, সবই একইভাবে চলবে',
+  proBenefitSupport: 'বাংলাদেশের একজন স্বাধীন ডেভেলপারকে সাপোর্ট করুন',
+  proPrice: (price: string) => `প্রতি ৬ মাসে ${price}`,
+  proTrial: (price: string) => `৩ দিন ফ্রি ট্রায়াল, তারপর প্রতি ৬ মাসে ${price}। Google Play থেকে যেকোনো সময় বাতিল করতে পারবেন।`,
+  proStartTrial: '৩ দিনের ফ্রি ট্রায়াল শুরু করুন',
+  proSubscribe: 'সাবস্ক্রাইব করুন',
+  proRestore: 'আগের কেনা ফিরিয়ে আনুন',
+  proRestored: 'Pro ফিরে এসেছে — ধন্যবাদ!',
+  proNothingToRestore: 'এই Google অ্যাকাউন্টে কোনো চালু Pro সাবস্ক্রিপশন পাওয়া যায়নি।',
+  proManage: 'সাবস্ক্রিপশন ম্যানেজ করুন',
+  proThanks: 'ধন্যবাদ! এখন থেকে কোনো বিজ্ঞাপন দেখাবে না।',
+  proPurchaseFailed: 'কেনা সম্পন্ন হয়নি। আপনার কোনো টাকা কাটা হয়নি।',
+  proOffline: 'সাবস্ক্রাইব করতে ইন্টারনেট চালু করুন। ইন্টারনেট ছাড়াও NaviGuard-এর সবকিছু চলবে।',
+  proLoading: 'দাম লোড হচ্ছে…',
+  watchAdTitle: 'একটা ছোট ভিডিও দেখুন — ২৪ ঘণ্টা কোনো বিজ্ঞাপন নেই',
+  watchAdNotReady: 'এই মুহূর্তে কোনো ভিডিও নেই। এক মিনিট পরে আবার চেষ্টা করুন।',
+  watchAdThanks: 'হয়ে গেছে! আগামী ২৪ ঘণ্টা কোনো বিজ্ঞাপন দেখাবে না।',
+  adFreeUntil: (time: string) => `${time} পর্যন্ত বিজ্ঞাপন নেই`,
+  privacyOptions: 'বিজ্ঞাপনের প্রাইভেসি সেটিংস'
 };
 
 export const STRINGS: Record<Lang, Strings> = { en, bn };

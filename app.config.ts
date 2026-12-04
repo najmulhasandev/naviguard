@@ -12,12 +12,14 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  * manifest and readable by anyone. Recovery is now a per-install
  * recovery key generated on the device (src/crypto/recoveryKey.ts).
  *
- * APP_VARIANT is set per build profile in eas.json. Release variants
- * (preview/production) strip INTERNET: the app never touches the network,
- * and a dev-client build needs INTERNET to reach Metro.
+ * APP_VARIANT is set per build profile in eas.json. Only `production`
+ * serves live ads (src/monetization/config.ts); other variants use test ads.
+ *
+ * Network (since 1.3.0): INTERNET is used ONLY by Google Mobile Ads and
+ * RevenueCat/Play Billing. Vault files, keys and passwords never leave the
+ * device. Everything works offline; ads/billing just no-op.
  */
 const APP_VARIANT = process.env.APP_VARIANT ?? 'development';
-const IS_RELEASE = APP_VARIANT === 'production' || APP_VARIANT === 'preview';
 
 // Pulled in by libraries but never used by NaviGuard (all file access is
 // via the Storage Access Framework picker, which needs no permission).
@@ -39,8 +41,7 @@ const BLOCKED_PERMISSIONS = [
   'android.permission.MANAGE_EXTERNAL_STORAGE',
   'android.permission.SYSTEM_ALERT_WINDOW',
   'android.permission.RECORD_AUDIO',
-  'android.permission.VIBRATE',
-  ...(IS_RELEASE ? ['android.permission.INTERNET'] : [])
+  'android.permission.VIBRATE'
 ];
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
@@ -48,7 +49,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: 'NaviGuard',
   slug: 'naviguard',
   owner: 'najmulhasandev',
-  version: '1.2.0',
+  version: '1.3.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'dark',
@@ -77,6 +78,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     ['expo-secure-store', { configureAndroidBackup: true }],
     'expo-local-authentication',
+    [
+      'react-native-google-mobile-ads',
+      {
+        // AdMob app "NaviGuard" (publisher 3627680489054841).
+        androidAppId: 'ca-app-pub-3627680489054841~6171485549',
+        // Initialise only after UMP consent (src/monetization/ads.ts).
+        delayAppMeasurementInit: true
+      }
+    ],
     [
       'expo-build-properties',
       {

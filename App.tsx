@@ -6,7 +6,9 @@ import Constants from 'expo-constants';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useGuardStore } from './src/store/useGuardStore';
-import { isAutoLockSuspended } from './src/store/autoLock';
+import { isAutoLockSuspended, MAX_SUSPENDED_AWAY_MS } from './src/store/autoLock';
+import { useMonetization } from './src/monetization/useMonetization';
+import { initAds, maybeShowAppOpen, onAdStateMaybeChanged } from './src/monetization/ads';
 import { colors } from './src/theme/colors';
 
 import SetupScreen from './src/screens/SetupScreen';
@@ -18,6 +20,7 @@ import VaultHomeScreen from './src/screens/VaultHomeScreen';
 import HiddenGalleryScreen from './src/screens/HiddenGalleryScreen';
 import PrivateVaultScreen from './src/screens/PrivateVaultScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
+import ProScreen from './src/screens/ProScreen';
 import BootSplash from './src/components/BootSplash';
 
 // Keep the native splash (shield) up until the branded boot screen has
@@ -33,6 +36,7 @@ export default function App() {
   const lockAndClearSession = useGuardStore((s) => s.lockAndClearSession);
   const backToVaultHome = useGuardStore((s) => s.backToVaultHome);
   const cancelRecovery = useGuardStore((s) => s.cancelRecovery);
+  const openSettings = useGuardStore((s) => s.openSettings);
   const appState = useRef<AppStateStatus>(AppState.currentState);
   const [bootMinElapsed, setBootMinElapsed] = useState(false);
 
@@ -62,12 +66,41 @@ export default function App() {
     init();
   }, [init]);
 
+  // Pro status first (cached, offline-safe), then consent + ads. Neither
+  // blocks the UI; both silently no-op without network.
+  useEffect(() => {
+    useMonetization
+      .getState()
+      .init()
+      .finally(() => initAds().catch(() => undefined));
+  }, []);
+
   // Leaving the foreground wipes the in-memory Vault Key — except while a
   // system picker / share sheet / biometric prompt we opened is showing.
+  //
+  // Safety net: if the user truly leaves while a suspension is active
+  // (e.g. presses Home during an ad) and stays away > 2 min, lock on return.
+  const leftAt = useRef<{ at: number; suspended: boolean } | null>(null);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
-      if (appState.current === 'active' && /inactive|background/.test(nextState) && !isAutoLockSuspended()) {
+      const wasActive = appState.current === 'active';
+      if (wasActive && nextState === 'background') {
+        leftAt.current = { at: Date.now(), suspended: isAutoLockSuspended() };
+      }
+      if (wasActive && /inactive|background/.test(nextState) && !isAutoLockSuspended()) {
         lockAndClearSession();
+      }
+      if (nextState === 'active' && appState.current !== 'active') {
+        const left = leftAt.current;
+        leftAt.current = null;
+        if (left) {
+          const away = Date.now() - left.at;
+          if (left.suspended && away > MAX_SUSPENDED_AWAY_MS) lockAndClearSession();
+          // App-open ad only after a real visit elsewhere (not after our own
+          // picker/ad/billing sheet). Shown over the unlock screen.
+          if (!left.suspended) maybeShowAppOpen(away);
+          else onAdStateMaybeChanged();
+        }
       }
       appState.current = nextState;
     });
@@ -83,6 +116,9 @@ export default function App() {
         case 'privateVault':
           backToVaultHome();
           return true;
+        case 'pro':
+          openSettings();
+          return true;
         case 'recovery':
           cancelRecovery();
           return true;
@@ -95,7 +131,7 @@ export default function App() {
       }
     });
     return () => subscription.remove();
-  }, [screen, backToVaultHome, cancelRecovery]);
+  }, [screen, backToVaultHome, cancelRecovery, openSettings]);
 
   if (booting) {
     return (
@@ -119,6 +155,7 @@ export default function App() {
         {screen === 'hiddenGallery' && <HiddenGalleryScreen />}
         {screen === 'privateVault' && <PrivateVaultScreen />}
         {screen === 'settings' && <SettingsScreen />}
+        {screen === 'pro' && <ProScreen />}
       </SafeAreaView>
     </SafeAreaProvider>
   );
