@@ -14,6 +14,8 @@ import { colors } from '../theme/colors';
 import { shared } from '../theme/styles';
 import { useGuardStore, useT } from '../store/useGuardStore';
 import { Header } from '../components/common';
+import AdBanner from '../components/AdBanner';
+import { maybeShowInterstitial } from '../monetization/ads';
 import * as VaultFolderManager from '../vault/vaultFolderManager';
 import type { VaultFile, VaultProgress } from '../vault/vaultFolderManager';
 import * as FolderShortcuts from '../vault/folderShortcuts';
@@ -234,6 +236,7 @@ export default function HiddenGalleryScreen() {
     setSelected(new Set());
 
     const succeeded = processed - failures.length;
+    if (succeeded > 0) maybeShowInterstitial();
     if (failures.length > 0) {
       Alert.alert(
         t.hiddenPartial(succeeded, failures.length),
@@ -379,6 +382,7 @@ export default function HiddenGalleryScreen() {
           {viewerUri && <Image source={{ uri: viewerUri }} style={{ width: '100%', height: '80%' }} resizeMode="contain" />}
         </Pressable>
       </Modal>
+      <AdBanner />
     </View>
   );
 }

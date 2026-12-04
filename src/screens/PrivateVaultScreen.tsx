@@ -7,6 +7,9 @@ import { pickFolder } from '../vault/vaultFolderManager';
 import { deleteFromVault, entryUri, exportFromVault, loadIndex, type VaultEntry } from '../vault/privateVault';
 import { formatBytes, kindOf } from '../vault/fileTypes';
 import FileViewer, { type ViewTarget } from '../components/FileViewer';
+import AdBanner from '../components/AdBanner';
+import { maybeShowInterstitial } from '../monetization/ads';
+
 import { HomeHeader, TopTabs } from './VaultHomeScreen';
 
 /** Private in-app vault: browse, view, export back to USB/phone, delete. */
@@ -86,6 +89,7 @@ export default function PrivateVaultScreen() {
         : t.opSummary(chosen.length, 0)
     );
     setSelected(new Set());
+    if (failed.length < chosen.length) maybeShowInterstitial();
   }
 
   function deleteSel() {
@@ -188,6 +192,7 @@ export default function PrivateVaultScreen() {
         )}
       </View>
 
+      <AdBanner />
       <FileViewer target={viewing} vaultKey={vaultKey} onClose={() => setViewing(null)} />
     </View>
   );
